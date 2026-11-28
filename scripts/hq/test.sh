@@ -20,8 +20,14 @@ suite "sign-in gate"        node tests/hq-auth.js
 suite "deck logic"          node tests/hq-deck.js
 suite "deck UI behavior"    node tests/hq-ui.js
 suite "agents view"         node tests/hq-agents.js
+suite "push control"        node tests/hq-push.js
 suite "wiring and contract" node tests/hq-wiring.js
 suite "log rules checker"   scripts/hq/test_check_logs.sh
+if command -v deno >/dev/null 2>&1; then
+  suite "push edge function" sh -c 'out="$(NO_COLOR=1 deno test supabase/functions/hq-push 2>&1)"; c=$?; printf "%s\n" "$out" | awk "/ \\.\\.\\. ok/ {print \"pass \" \$1; next} {print}"; [ $c -eq 0 ] && echo "all pass"; exit $c'
+else
+  echo "skip  push edge function   (no deno; run: deno test supabase/functions/hq-push)"
+fi
 if bash -n scripts/hq/setup-wizard.sh 2>/dev/null; then echo "pass  setup wizard parses"; else echo "FAIL  setup wizard has a syntax error"; fail=1; fi
 
 if [ -n "${PGHOST:-}" ]; then

@@ -182,7 +182,15 @@ const SECRET = /sb_secret_[A-Za-z0-9_-]{8,}|sk-ant-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z
 const leaks = hqFiles.filter(f => SECRET.test(read(f)));
 ok("no secret-shaped string in any committed HQ file (" + hqFiles.length + " files)", hqFiles.length > 20 && leaks.length === 0, leaks);
 ok("the only key in the page config is the publishable one", /sb_publishable_/.test(read("hq/config.js")) && !/service_role|sb_secret_/.test(read("hq/config.js")));
-const dashy = hqFiles.filter(f => /\.(md|html|webmanifest)$/.test(f) && /[\u2014\u2013]/.test(read(f)));
+// Yitzy's ruling D-067: in the append-only logs a dash inside double quotes (straight or curly) is a quotation,
+// so it is exempt; everywhere else, and outside quotes in the logs, the rule stays strict.
+const APPEND_ONLY = /^docs\/hq\/(DEVLOG|DECISIONS|FINDINGS)\.md$/;
+const hasDash = (f, txt) => /[\u2014\u2013]/.test(APPEND_ONLY.test(f) ? txt.replace(/"[^"\n]*"|\u201c[^\u201d\n]*\u201d/g, "") : txt);
+const EM = "\u2014", EN = "\u2013";
+ok("dash rule: a dash quoted in a log passes, straight or curly", !hasDash("docs/hq/FINDINGS.md", 'the text said `"' + EM + '"` here') && !hasDash("docs/hq/DEVLOG.md", "he wrote \u201ca" + EN + "b\u201d once"));
+ok("dash rule: a dash outside quotes in a log still fails", hasDash("docs/hq/DECISIONS.md", "one " + EM + " two") && hasDash("docs/hq/FINDINGS.md", '"quoted" then ' + EM + ' bare'));
+ok("dash rule: quotes exempt nothing outside the logs", hasDash("hq/index.html", '"' + EM + '"') && hasDash("docs/hq/PROTOCOL.md", '"' + EM + '"'));
+const dashy = hqFiles.filter(f => /\.(md|html|webmanifest)$/.test(f) && hasDash(f, read(f)));
 ok("no em or en dash in HQ docs or pages", dashy.length === 0, dashy);
 ok("the private page carries no analytics and is not indexable", !/clarity/i.test(html) && /noindex/.test(html) && /Disallow: \/hq\//.test(read("robots.txt")));
 ok("the private page loads nothing from another origin", !/(src|href)="https?:\/\//.test(html.replace(/<a [^>]*>/g, "")));
