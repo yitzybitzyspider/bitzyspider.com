@@ -287,3 +287,7 @@ What changed. `0010_push.sql` (not yet applied anywhere, so edited in the same p
 Verified. The new case failed before the migration change, then passed. Three deliberate breaks each failed it: dropping the outcome check, dropping `security_invoker` (a stranger could read the view), and a trigger that says `sent`. `scripts/hq/test.sh` with a clean database: every suite passes except the dash check on F-018 that main already fails.
 
 Not verified. Same as the entry above: nothing applied live, no real push service.
+
+## 2026-11-28 #83 Dash check exempts quotes in logs  (author: Claude Code on Opus 5.5, worker session under the router, refs: #83, D-067, F-020)
+
+What changed. `tests/hq-wiring.js`: the dash check strips double-quoted spans (straight or curly) before testing the three append-only logs only, with three new cases. Verified: the quoted-dash case failed before the change and passed after; the outside-quotes and non-log cases stay strict; `scripts/hq/test.sh` ends `HQ TESTS PASS` with no database. Not verified: nothing beyond the suite.
