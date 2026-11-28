@@ -279,3 +279,11 @@ What changed. Migration `0010_push.sql`: `push_subscriptions` (owner RLS on sele
 Verified. On a local Postgres 17 built from nothing by `scripts/hq/test-db.sh`: every suite passes including `push`, no rows left, every table under RLS, anon holds nothing, the push functions are closed to the browser. `deno test supabase/functions/hq-push`: 5 passed, and the web push test decrypts each payload with the phone's keys and verifies the VAPID signature. `node tests/hq-push.js`: 17 checks. Every named test case was broken on purpose and seen to fail (a mutated migration per SQL case, a mutated `push.ts` per Deno case, mutated `push.js` and `sw.js` for the client cases); the update case first survived its break and was tightened (F-020).
 
 Not verified. Nothing touched the live project: the migration is not applied, the function is not deployed and no Vault or function secret is set; those are Yitzy's commands in the pull request. No real push service or ntfy server was called, and no iPhone has shown a notification. pg_net and Vault were stand-ins. CI did not run (GitHub Actions billing). The wiring suite still fails on the dash in F-018, which is on main already (F-020).
+
+## 2026-11-28 #83 Push outcome correction  (author: Claude Code on Opus 5.5, worker session under the router, refs: #83, D-066)
+
+What changed. `0010_push.sql` (not yet applied anywhere, so edited in the same pull request): the trigger logs `queued` instead of `sent`, the daily guard counts `queued`, and a new view `push_stuck` shows queued calls with no outcome after 5 minutes. `supabase/tests/push.sql` gained `function_timeout_visible`.
+
+Verified. The new case failed before the migration change, then passed. Three deliberate breaks each failed it: dropping the outcome check, dropping `security_invoker` (a stranger could read the view), and a trigger that says `sent`. `scripts/hq/test.sh` with a clean database: every suite passes except the dash check on F-018 that main already fails.
+
+Not verified. Same as the entry above: nothing applied live, no real push service.

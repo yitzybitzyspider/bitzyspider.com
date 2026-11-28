@@ -37,7 +37,7 @@ create table public.push_log (
   id         bigint generated always as identity primary key,
   card_key   text not null,
   channel    text not null check (channel in ('trigger', 'webpush', 'ntfy')),
-  status     text not null check (status in ('sent', 'debounced', 'no_pg_net', 'no_secret', 'error', 'gone', 'no_topic')),
+  status     text not null check (status in ('queued', 'sent', 'debounced', 'no_pg_net', 'no_secret', 'error', 'gone', 'no_topic')),
   detail     text check (char_length(detail) <= 300),
   created_at timestamptz not null default now()
 );
@@ -48,6 +48,20 @@ grant select on public.push_log to authenticated;
 grant insert on public.push_log to service_role;
 create policy push_log_owner_select on public.push_log for select to authenticated using (public.hq_is_owner());
 
+-- Channel rows ('webpush', 'ntfy') are the outcome, written by the edge function. A 'trigger' row is
+-- only the attempt: 'queued' means pg_net accepted the call, nothing more.
+
+-- ---------- push_stuck: queued in the last day, no outcome after 5 minutes ----------
+-- A hung, timed-out or undeployed function shows here. security_invoker keeps push_log's owner RLS.
+create view public.push_stuck with (security_invoker = true) as
+  select t.card_key, t.created_at as queued_at
+    from public.push_log t
+   where t.channel = 'trigger' and t.status = 'queued'
+     and t.created_at < now() - interval '5 minutes' and t.created_at > now() - interval '1 day'
+     and not exists (select 1 from public.push_log o where o.card_key = t.card_key and o.channel in ('webpush', 'ntfy') and o.created_at >= t.created_at);
+revoke all on public.push_stuck from anon, authenticated, service_role;
+grant select on public.push_stuck to authenticated;
+
 -- ---------- hq_push: call the edge function, best effort ----------
 create function public.hq_push(p_key text, p_event text) returns text
 language plpgsql security definer set search_path = '' as $$
@@ -56,7 +70,7 @@ begin
   if p_event not in ('plan', 'warden') then return 'ignored'; end if;
   begin
     -- At most one buzz per card key per Pacific day.
-    if exists (select 1 from public.push_log l where l.card_key = p_key and l.channel = 'trigger' and l.status = 'sent'
+    if exists (select 1 from public.push_log l where l.card_key = p_key and l.channel = 'trigger' and l.status = 'queued'
                  and (l.created_at at time zone 'America/Los_Angeles')::date = (now() at time zone 'America/Los_Angeles')::date) then
       st := 'debounced';
     elsif not public.hq_has_function('net', 'http_post') then
@@ -72,7 +86,7 @@ begin
         execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)'
           using url, jsonb_build_object('card_key', p_key, 'event', p_event),
                 jsonb_build_object('Content-Type', 'application/json', 'x-hq-push-secret', secret), 5000;
-        st := 'sent';
+        st := 'queued';      -- pg_net is async: the edge function writes the outcome rows
       end if;
     end if;
   exception when others then

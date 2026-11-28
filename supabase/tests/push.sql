@@ -79,7 +79,7 @@ do $$ declare c record; begin
   if c.body <> '{"card_key":"plan:2026-11-28","event":"plan"}'::jsonb then raise exception 'wrong body %', c.body; end if;
   if c.headers->>'x-hq-push-secret' <> 'pushsecret_TEST_9' then raise exception 'secret header missing'; end if;
   if c.timeout is null or c.timeout > 10000 then raise exception 'no bounded timeout'; end if;
-  if (select status from public.push_log where card_key = 'plan:2026-11-28' and channel = 'trigger') <> 'sent' then raise exception 'send not logged'; end if;
+  if (select status from public.push_log where card_key = 'plan:2026-11-28' and channel = 'trigger') <> 'queued' then raise exception 'queue not logged as queued (pg_net is async: the trigger cannot know it was sent)'; end if;
 end $$;
 
 -- ---------- trigger_warden_alert_fires ----------
@@ -155,6 +155,30 @@ alter table public.push_log rename to push_log_gone;
 insert into public.cards(key, source, kind, title) values ('plan:nolog', 'planner', 'plan', 't');
 alter table public.push_log_gone rename to push_log;
 do $$ begin if not exists (select 1 from public.cards where key = 'plan:nolog') then raise exception 'card write failed with no push_log'; end if; end $$;
+
+-- ---------- function_timeout_visible ----------
+-- pg_net is async, so the trigger only knows it queued the call. The edge function writes the outcome.
+-- A queued call with no outcome after 5 minutes (function hung, timed out, or down) shows in push_stuck.
+do $$ begin
+  if exists (select 1 from public.push_log where channel = 'trigger' and status = 'sent') then raise exception 'the trigger claimed sent'; end if;
+  insert into public.push_log(card_key, channel, status, created_at) values
+    ('stuck:hung', 'trigger', 'queued', now() - interval '10 minutes'),
+    ('stuck:done', 'trigger', 'queued', now() - interval '10 minutes'),
+    ('stuck:fresh', 'trigger', 'queued', now() - interval '1 minute'),
+    ('stuck:old', 'trigger', 'queued', now() - interval '3 days');
+  insert into public.push_log(card_key, channel, status, created_at) values ('stuck:done', 'ntfy', 'sent', now() - interval '9 minutes');
+  if (select string_agg(card_key, ',' order by card_key) from public.push_stuck where card_key like 'stuck:%') <> 'stuck:hung' then
+    raise exception 'push_stuck wrong: %', (select string_agg(card_key, ',') from public.push_stuck where card_key like 'stuck:%'); end if;
+end $$;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"email":"stranger@test.invalid","role":"authenticated"}', true);
+do $$ begin if (select count(*) from public.push_stuck) <> 0 then raise exception 'a stranger read push_stuck'; end if; end $$;
+select set_config('request.jwt.claims', '{"email":"owner@test.invalid","role":"authenticated"}', true);
+do $$ begin if not exists (select 1 from public.push_stuck where card_key = 'stuck:hung') then raise exception 'the owner cannot see a stuck push'; end if; end $$;
+reset role;
+set local role anon;
+do $$ begin begin perform count(*) from public.push_stuck; raise exception 'anon read push_stuck'; exception when insufficient_privilege then null; end; end $$;
+reset role;
 
 -- ---------- push_log_has_no_content ----------
 do $$ begin
