@@ -255,3 +255,11 @@ Verified. `pytest -q` in the agents repo: 210 passed, 3 skipped. Each acceptance
 Not verified. A live `run` or `wait` line for an issue actually labeled `queued`: none existed, so the `queued` path is proven only against test data.
 
 Worth knowing. Every `#number` inside the section counts, including in prose. #113's section reads "#73 (done). Informs #84 and #85.", so it would wait on #84 and #85 if it were ever queued. New tickets should list only real dependencies there.
+
+## 2026-11-28 #89 Gmail triage collector  (author: Claude Code on Opus 5.5, worker session under the router, refs: #89, D-056 to D-060, F-018, bitzy-hq-agents PR #12)
+
+What changed. New `collectors/gmail_triage/` in bitzy-hq-agents: `auth` (installed-app OAuth asking only `gmail.readonly`, token written owner-only, any wider scope refused at sign-in and before every run), a Gmail wrapper with only `list_threads` and `get_thread`, a Haiku sorter, an Opus 5.5 reply drafter, cards per the card contract with key `gmail:<threadId>`, a heartbeat-wrapped `run` as agent `gmail-triage`, `run.sh` and a launchd template for 08:00, 13:00 and 19:00. README setup section and an Ops Registry row (built, not loaded). `pyproject.toml` gains the two Google libraries.
+
+Verified. Locally in the worktree: `tests/test_gmail_triage.py` 28 passed, then the full suite 238 passed, 3 skipped (run twice, same result). Every edge case in the issue has a test with fixture threads and fake Gmail, models and store; the fake store copies `hq_upsert_card`'s D-024 rule. 22 deliberate breaks, one at a time, each failed the suite and was restored, among them: a wider token scope accepted, the address guard off, the fingerprint counting Yitzy's own replies, threads fetched lazily so a Gmail 429 half-files the page, 429 not retried, a write method added to the client. The real Google path was exercised once with a fake token: it reached Google and failed loudly as `GmailError`.
+
+Not verified. No live Gmail at all: the OAuth sign-in is Yitzy's, so no live run, no live cards, the plist is not loaded and the `haas-email-triage` disabled note is not written. CI did not run: GitHub Actions on bitzy-hq-agents still refuses to start jobs over billing, so PR #12 is open and not merged. Model prompts were never run against real email; draft quality is unknown until Yitzy reads the first cards.
