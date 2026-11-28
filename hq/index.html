@@ -235,6 +235,7 @@
         <div data-groups></div>
         <footer class="ag-foot">
           <span data-version></span>
+          <button class="link" id="push-toggle" type="button">Turn on notifications</button>
           <button class="link" id="signout" type="button">Sign out</button>
         </footer>
       </div>
@@ -249,6 +250,7 @@
   <script src="deck-ui.js"></script>
   <script src="agents.js"></script>
   <script src="agents-ui.js"></script>
+  <script src="push.js"></script>
   <script src="offline.js"></script>
   <script src="demo.js"></script>
   <script>
@@ -264,6 +266,8 @@
         if (!board) {
           board = new HQAgents.Board(source);
           agentsUi = HQAgentsUI.mount($("v-agents"), board, { openDeck: function () { showAgents(false); }, badge: $("to-agents"), version: HQ_CONFIG.version });
+          if (!window.HQ_DEMO) HQPush.mount($("push-toggle"), HQPush.make({ win: window, sb: sb, vapidKey: HQ_CONFIG.vapidPublicKey }));
+          else $("push-toggle").hidden = true;
         }
         // Live: a run starting or finishing reaches the page in about a second. Without it, the view polls.
         if (source.live && !stopLive) stopLive = source.live(function () { agentsUi.changed(); }, function (on) { board.setLive(on); });

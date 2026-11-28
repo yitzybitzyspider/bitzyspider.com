@@ -2,9 +2,10 @@
 // Network first for everything it handles, so an online phone always runs the newest code;
 // the cache is only the fallback. It never touches cross-origin requests, so nothing from
 // Supabase (cards, tokens) is ever stored here. The last deck is kept by the page itself.
+// It also shows the two phone notifications (D-018, D-064); a push carries no card content.
 "use strict";
-var CACHE = "hq-shell-v2";
-var SHELL = ["./", "config.js", "auth.js", "md.js", "deck.js", "deck-ui.js", "agents.js", "agents-ui.js", "demo.js", "offline.js", "vendor/supabase-2.45.4.js",
+var CACHE = "hq-shell-v3";
+var SHELL = ["./", "config.js", "auth.js", "md.js", "deck.js", "deck-ui.js", "agents.js", "agents-ui.js", "push.js", "demo.js", "offline.js", "vendor/supabase-2.45.4.js",
              "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-180.png"];
 
 self.addEventListener("install", function (e) {
@@ -27,4 +28,21 @@ self.addEventListener("fetch", function (e) {
       return caches.match(url.pathname).then(function (hit) { return hit || (req.mode === "navigate" ? caches.match("/hq/") : Response.error()); });
     })
   );
+});
+
+// Only the two fixed messages are ever shown; anything else becomes a generic line, and a tap only ever opens /hq/.
+var PUSH_TEXT = ["HQ: today's plan is ready", "HQ: warden red"];
+self.addEventListener("push", function (e) {
+  var body = "HQ: something needs a look";
+  try { var d = e.data && e.data.json(); if (d && PUSH_TEXT.indexOf(d.body) >= 0) body = d.body; } catch (err) {}
+  e.waitUntil(self.registration.showNotification("HQ", { body: body, icon: "icons/icon-192.png", tag: "hq", data: { url: "/hq/" } }));
+});
+self.addEventListener("notificationclick", function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      if (new URL(list[i].url).pathname.indexOf("/hq/") === 0 && list[i].focus) return list[i].focus();
+    }
+    return self.clients.openWindow("/hq/");
+  }));
 });
