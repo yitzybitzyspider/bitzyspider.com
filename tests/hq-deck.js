@@ -156,6 +156,39 @@ const ok = (name, cond, extra) => { console.log((cond ? "pass " : "FAIL ") + nam
   d = new D.Deck(flaky, null, () => t0); await d.load();
   ok("without a cache an offline load is a plain error", d.state.error === "Failed to fetch" && d.state.stale === null);
 
+  // ----- stacks (#128) -----
+  ok("stackOf plan beats everything", D.stackOf({ kind: "plan", source: "gmail", bucket: "startup" }) === "plan");
+  ok("stackOf alert beats gmail", D.stackOf({ kind: "alert", source: "gmail" }) === "alerts");
+  ok("stackOf todo from gmail", D.stackOf({ kind: "todo", source: "gmail", bucket: "startup" }) === "todos");
+  ok("stackOf gmail approve", D.stackOf({ kind: "approve", source: "gmail", bucket: "startup" }) === "email");
+  ["startup", "hackathon", "community", "inputs", "other"].forEach(b => ok("stackOf bucket fallback " + b, D.stackOf({ kind: "do", source: "canvas", bucket: b }) === b));
+  ok("stackOf unknown bucket", D.stackOf({ kind: "do", bucket: "mystery" }) === "other" && D.stackOf({ kind: "do" }) === "other" && D.stackOf({ kind: "do", bucket: "toString" }) === "other");
+  ok("stack ids are the settled grid order", D.STACKS.map(x => x.id).join() === "all,plan,alerts,email,todos,startup,hackathon,community,inputs,other");
+  {
+    const now = Date.parse("2026-11-28T12:00:00Z"), ago = h => new Date(now - h * 36e5).toISOString();
+    const fx = [
+      { kind: "plan", created_at: ago(2) }, { kind: "alert", source: "warden", created_at: ago(30) },
+      { kind: "approve", source: "gmail", bucket: "startup", created_at: ago(72) }, { kind: "approve", source: "gmail", created_at: ago(1) },
+      { kind: "todo", bucket: "community" }, { kind: "do", bucket: "inputs", created_at: "garbage" }, { kind: "do", bucket: "hackathon", created_at: ago(0.1) }
+    ];
+    const sum = D.stackSummary(fx, now), by = Object.fromEntries(sum.map(x => [x.id, x]));
+    const counts = sum.map(x => x.id + ":" + x.count).join();
+    ok("stackCounts and oldest: counts", counts === "all:7,plan:1,alerts:1,email:2,todos:1,startup:0,hackathon:1,community:0,inputs:1,other:0", counts);
+    const ages = sum.map(x => x.id + ":" + x.oldest).join();
+    ok("stackCounts and oldest: ages", ages === "all:3d ago,plan:2h ago,alerts:1d ago,email:3d ago,todos:,startup:,hackathon:6m ago,community:,inputs:,other:", ages);
+    ok("missing or bad created_at gives a blank age, never NaN", by.todos.oldest === "" && by.inputs.oldest === "" && !/NaN/.test(ages));
+  }
+  {
+    const cards = [{ id: 1, kind: "plan" }, { id: 2, source: "gmail", kind: "approve" }, { id: 3, kind: "do", bucket: "startup" }, { id: 4, source: "gmail", kind: "approve" }];
+    const sent = [], d2 = new D.Deck({ deck: async () => cards, cleared: async () => 0, sources: async () => [], swipe: async (id, dir) => { sent.push(id + dir); } }, null, () => new Date(2026, 10, 28, 9));
+    await d2.load(); d2.setStack("email");
+    ok("an open stack shows only its cards", d2.visible().map(c => c.id).join() === "2,4" && d2.top().id === 2);
+    await d2.swipe("left");
+    ok("swiping in a stack removes that card and keeps the others in order", sent.join() === "2left" && d2.state.cards.map(c => c.id).join() === "1,3,4");
+    d2.setStack("nope");
+    ok("an unknown stack shows everything", d2.stack === "all" && d2.top().id === 1);
+  }
+
   // ----- demo mode can only switch on from a local host -----
   const demoSrc = require("fs").readFileSync(path.join(__dirname, "..", "hq", "demo.js"), "utf8");
   const demoOn = (hostname, search) => { const w = {}; w.HQOffline = require(path.join(__dirname, "..", "hq", "offline.js")); new Function("window", "location", demoSrc)(w, { hostname, search }); return !!w.HQ_DEMO; };

@@ -99,6 +99,43 @@
     return best;
   }
 
+  // Stacks (#128, D-018 era): fixed piles computed on the phone, first match wins.
+  var STACKS = [
+    { id: "all", label: "All" }, { id: "plan", label: "Today's plan" }, { id: "alerts", label: "Alerts" },
+    { id: "email", label: "Email" }, { id: "todos", label: "To do" }, { id: "startup", label: "Startup" },
+    { id: "hackathon", label: "Hackathon" }, { id: "community", label: "Community" }, { id: "inputs", label: "Input" }, { id: "other", label: "Other" }
+  ];
+  var BUCKETS = { startup: 1, hackathon: 1, community: 1, inputs: 1, other: 1 };
+  function stackOf(card) {
+    if (!card) return "other";
+    if (card.kind === "plan") return "plan";
+    if (card.kind === "alert") return "alerts";
+    if (card.kind === "todo") return "todos";
+    if (card.source === "gmail") return "email";
+    return BUCKETS.hasOwnProperty(card.bucket) ? card.bucket : "other";
+  }
+  function isStack(id) { return STACKS.some(function (s) { return s.id === id; }); }
+  function inStack(card, id) { return id === "all" || stackOf(card) === id; }
+  // "3m ago", "5h ago", "3d ago"; blank when the time is missing or unreadable.
+  function ageLabel(iso, now) {
+    var t = Date.parse(iso || ""); if (isNaN(t)) return "";
+    var m = Math.max(0, Math.round((now - t) / 60000));
+    return m < 1 ? "just now" : m < 60 ? m + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago";
+  }
+  // One row per stack in grid order: count and the age of its oldest card.
+  function stackSummary(cards, now) {
+    return STACKS.map(function (s) {
+      var oldest = null, count = 0;
+      (cards || []).forEach(function (c) {
+        if (!inStack(c, s.id)) return;
+        count++;
+        var t = Date.parse(c.created_at || "");
+        if (!isNaN(t) && (oldest === null || t < oldest)) oldest = t;
+      });
+      return { id: s.id, label: s.label, count: count, oldest: oldest === null ? "" : ageLabel(new Date(oldest).toISOString(), now) };
+    });
+  }
+
   // The controller. api: { deck(), swipe(id, dir, until, veto), unswipe(id), cleared(), sources() }
   // Each returns a promise. onChange(state) is called after every state change.
   // cache (optional): { put(cards, cleared, now), get(now) } for the last synced deck (see offline.js).
@@ -106,8 +143,11 @@
     this.api = api; this.onChange = onChange || function () {}; this.cache = cache || null;
     this.now = clock || function () { return new Date(); };
     this.state = { loading: true, cards: [], cleared: 0, next: null, error: null, toast: null, stale: null };
-    this.busy = {};
+    this.busy = {}; this.stack = "all";
   }
+  // Which stack the swipe deck shows. Unknown ids show everything.
+  Deck.prototype.setStack = function (id) { this.stack = isStack(id) ? id : "all"; this.emit(); };
+  Deck.prototype.visible = function () { var id = this.stack; return this.state.cards.filter(function (c) { return inStack(c, id); }); };
   Deck.prototype.emit = function () { this.onChange(this.state); };
   Deck.prototype.load = async function () {
     this.state.loading = true; this.state.error = null; this.emit();
@@ -124,15 +164,20 @@
     }
     this.state.loading = false; this.emit();
   };
-  Deck.prototype.top = function () { return this.state.cards[0] || null; };
+  Deck.prototype.top = function () { return this.visible()[0] || null; };
+  Deck.prototype.take = function (card) {
+    var i = this.state.cards.indexOf(card);
+    this.state.cards = this.state.cards.filter(function (c) { return c !== card; });
+    return i < 0 ? 0 : i;
+  };
   Deck.prototype.swipe = async function (dir, veto, edit) {
     var card = this.top();
     if (!card || this.busy[card.id]) return null;
     if (dir !== "right" && dir !== "left" && dir !== "up") return null;
-    var out = outcome(card, dir), self = this, index = 0;
+    var out = outcome(card, dir), self = this;
     this.busy[card.id] = true;
     // Optimistic: the card leaves now; it comes back in place if the write fails.
-    this.state.cards = this.state.cards.slice(1); this.state.cleared += dir === "up" ? 0 : 1;
+    var index = this.take(card); this.state.cleared += dir === "up" ? 0 : 1;
     var diff = dir === "right" && hasAction(card) ? editDiff(card, edit) : null;
     this.state.toast = { text: diff ? "Approved with your edits" : out.label, undo: out.undoable ? card : null, kind: dir }; this.emit();
     try {
@@ -150,13 +195,13 @@
     var card = this.top(), text = String(note == null ? "" : note).trim();
     if (!card || this.busy[card.id] || !text) return false;
     this.busy[card.id] = true;
-    this.state.cards = this.state.cards.slice(1);
+    var index = this.take(card);
     this.state.toast = { text: "Sent back for a rewrite", undo: card, kind: "up" }; this.emit();
     var okay = true;
     try { await this.api.revise(card.id, text); }
     catch (e) {
       okay = false;
-      this.state.cards = [card].concat(this.state.cards);
+      var back = this.state.cards.slice(); back.splice(index, 0, card); this.state.cards = back;
       this.state.toast = { text: "Not sent: " + ((e && e.message) || e), undo: null, kind: "error", keepNote: text };
     }
     delete this.busy[card.id]; this.emit();
@@ -177,7 +222,7 @@
   Deck.prototype.dismissToast = function () { this.state.toast = null; this.emit(); };
 
   var api = { snoozeUntil: snoozeUntil, dirFromDrag: dirFromDrag, outcome: outcome, hasAction: hasAction,
-              batchRows: batchRows, draftFields: draftFields, editDiff: editDiff, approveLabel: approveLabel, revisedInfo: revisedInfo, dueLabel: dueLabel, intervalMs: intervalMs, nextRun: nextRun, Deck: Deck };
+              batchRows: batchRows, draftFields: draftFields, editDiff: editDiff, approveLabel: approveLabel, revisedInfo: revisedInfo, STACKS: STACKS, stackOf: stackOf, isStack: isStack, ageLabel: ageLabel, stackSummary: stackSummary, dueLabel: dueLabel, intervalMs: intervalMs, nextRun: nextRun, Deck: Deck };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.HQDeck = api;
 })(typeof window !== "undefined" ? window : globalThis);

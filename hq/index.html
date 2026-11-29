@@ -116,6 +116,17 @@
     .sheet .btns { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 12px; }
     .sheet .act.send { background: #93c5fd; border-color: #93c5fd; color: #000; font-weight: 700; } .sheet .act:disabled { opacity: 0.4; }
     .stale { margin: 6px 0 0; padding: 8px 12px; border: 1px solid #713f12; background: #1a1205; color: #fde68a; border-radius: 10px; font-size: 0.8rem; line-height: 1.4; }
+    .openbar { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+    .openbar h1 { margin: 0; font-size: 1.1rem; flex: 1; }
+    .openbar .back { min-width: 44px; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: #0c0c0f; color: #fff; font-size: 1.2rem; }
+    .grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 10px; margin: 18px 0 12px; }
+    .tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 92px; padding: 14px; text-align: left;
+            border-radius: 16px; border: 1px solid var(--line); background: #0c0c0f; color: #fff; font: inherit; border-left: 3px solid var(--tint, #71717a); }
+    .tile .n { font-size: 1.8rem; font-weight: 700; line-height: 1; } .tile .l { font-weight: 600; } .tile .a { font-family: var(--mono); font-size: 0.66rem; color: var(--dim); }
+    .tile:disabled { opacity: 0.35; } .tile:active:not(:disabled) { transform: scale(0.98); } .tile:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+    .tile[data-id="all"] { grid-column: 1 / -1; --tint: #fff; } .tile[data-id="alerts"] { --tint: #ef4444; } .tile[data-id="plan"] { --tint: #22c55e; }
+    .tile[data-id="email"] { --tint: #93c5fd; } .tile[data-id="todos"] { --tint: #fde68a; } .tile[data-id="startup"] { --tint: #f97316; }
+    .tile[data-id="hackathon"] { --tint: #a78bfa; } .tile[data-id="community"] { --tint: #38bdf8; } .tile[data-id="inputs"] { --tint: #a1a1aa; }
     .empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 4px; }
     .empty h2 { margin: 0; font-size: 1.6rem; }
     .loading .bar .meta { opacity: 0.6; }
@@ -193,11 +204,18 @@
         <button class="link navdot" id="to-agents" type="button" data-level="none">Agents</button>
       </header>
       <p class="stale" data-stale role="status" hidden></p>
+      <div class="openbar" data-openbar hidden>
+        <button class="back" data-back type="button" aria-label="Back to all stacks">&#8592;</button>
+        <h1 data-open-name></h1>
+        <span class="meta" data-open-count></span>
+      </div>
+      <div class="grid" data-grid hidden></div>
       <div class="stack" data-stack></div>
       <div class="empty" data-empty hidden>
         <h2 data-empty-title>Deck clear</h2>
         <p class="note" data-empty-note></p>
         <button class="link" data-reload type="button">Check again</button>
+        <button class="link" data-empty-back type="button" hidden>Back to stacks</button>
       </div>
       <div class="actions" data-actions hidden>
         <button class="act" data-dir="left" type="button">Dismiss</button>

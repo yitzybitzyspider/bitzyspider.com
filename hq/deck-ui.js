@@ -12,13 +12,15 @@
     var q = function (s) { return host.querySelector(s); };
     var stack = q("[data-stack]"), empty = q("[data-empty]"), actions = q("[data-actions]"), toast = q("[data-toast]"),
         cleared = q("[data-cleared]"), stale = q("[data-stale]"), sheet = q("[data-sheet]"), noteBox = q("[data-note]"), approveBtn = q('[data-dir="right"]'),
+        grid = q("[data-grid]"), openbar = q("[data-openbar]"), emptyBack = q("[data-empty-back]"), loc = root.location || { hash: "" },
+        open = null,          // null: the stack grid; otherwise a stack id ("all" is the mixed deck)
         ui = {}, toastTimer = null, dragging = false,
         reduce = root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     function uiOf(id) { return ui[id] || (ui[id] = { expanded: false, veto: {}, editing: false, edits: {} }); }
     function vetoList(card) { var v = uiOf(card.id).veto; return D.batchRows(card).filter(function (r) { return v[r.id]; }).map(function (r) { return r.id; }); }
     function topNode() { return stack.querySelector(".card:last-child"); }
-    function interacting() { return dragging || sheet.open || Object.keys(deck.busy).length > 0 || (deck.top() && uiOf(deck.top().id).editing); }
+    function interacting() { return dragging || sheet.open || Object.keys(deck.busy).length > 0 || (top() && uiOf(top().id).editing); }
 
     function draftEl(card, st) {
       var fields = D.draftFields(card);
@@ -44,11 +46,32 @@
     }
 
     // When the card first appeared and when it last changed, so an old alert never passes for a new one.
-    function age(iso, now) {
-      var t = Date.parse(iso || ""); if (isNaN(t)) return "";
-      var m = Math.max(0, Math.round((now - t) / 60000));
-      return m < 1 ? "just now" : m < 60 ? m + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago";
+    var age = D.ageLabel;
+
+    // The stack grid (#128). The open stack lives in location.hash so reload and the phone's back button work.
+    function hashStack() { var m = /^#stack=([a-z]+)$/.exec(loc.hash || ""); return m && D.isStack(m[1]) ? m[1] : null; }
+    function show(id) {
+      if (id === open) return;
+      open = id; deck.stack = id || "all"; render(deck.state);
+      if (id && top()) { var t = topNode(); if (t) t.focus({ preventScroll: true }); }
     }
+    function top() { return open ? deck.top() : null; }
+    function go(id) {
+      if (id === open) return;                                       // a double tap opens once
+      loc.hash = id ? "#stack=" + id : "";
+      show(id);
+    }
+    function tileEl(t) {
+      var b = el("button", "tile"); b.type = "button"; b.dataset.id = t.id; b.disabled = t.count === 0;
+      b.appendChild(el("span", "n", String(t.count))); b.appendChild(el("span", "l", t.label));
+      b.appendChild(el("span", "a", t.id === "all" && t.count === 0 ? "Nothing waiting" : t.oldest ? "oldest " + t.oldest : ""));
+      b.setAttribute("aria-label", t.label + ", " + t.count + (t.count === 1 ? " card" : " cards"));
+      return b;
+    }
+    grid.addEventListener("click", function (e) { var b = e.target.closest(".tile"); if (b && !b.disabled) go(b.dataset.id); });
+    q("[data-back]").addEventListener("click", function () { go(null); });
+    emptyBack.addEventListener("click", function () { go(null); });
+    if (root.addEventListener) root.addEventListener("hashchange", function () { show(hashStack()); });
     function whenLine(card, now) {
       var made = age(card.created_at, now); if (!made) return "";
       var ch = card.changed_at && card.changed_at !== card.created_at ? age(card.changed_at, now) : "";
@@ -126,14 +149,14 @@
       setTimeout(then, 190);
     }
     function commit(dir, node) {
-      var card = deck.top(); if (!card) return;
+      var card = top(); if (!card) return;
       if (dir === "down") return openSheet();
       var st = uiOf(card.id), veto = vetoList(card), edits = st.edits;
       fly(node || topNode(), dir, function () { deck.swipe(dir, veto, edits); });
     }
 
     function openSheet(prefill) {
-      var card = deck.top(); if (!card || sheet.open) return;
+      var card = top(); if (!card || sheet.open) return;
       q("[data-sheet-title]").textContent = card.kind === "todo" ? "What should the agent try?" : "What should change?";
       noteBox.value = prefill || ""; q("[data-send]").disabled = !noteBox.value.trim();
       if (sheet.showModal) sheet.showModal(); else sheet.setAttribute("open", "");
@@ -188,17 +211,22 @@
     function render(s) {
       var active = document.activeElement, keepFocus = stack.contains(active) && !/^(INPUT|TEXTAREA)$/.test(active.tagName);
       stack.textContent = "";
-      var show = s.cards.slice(0, 3);
+      var tiles = D.stackSummary(s.cards, Date.now());
+      grid.textContent = ""; tiles.forEach(function (t) { grid.appendChild(tileEl(t)); });
+      var here = open ? deck.visible() : [], label = open ? tiles.filter(function (t) { return t.id === open; })[0].label : "";
+      grid.hidden = !!open; openbar.hidden = !open;
+      if (open) { q("[data-open-name]").textContent = label; q("[data-open-count]").textContent = here.length + (here.length === 1 ? " card" : " cards"); }
+      var show = here.slice(0, 3);
       for (var i = show.length - 1; i >= 0; i--) { var n = cardEl(show[i], i === 0); n.style.setProperty("--depth", i); stack.appendChild(n); }
       var has = show.length > 0;
-      stack.hidden = !has; actions.hidden = !has; empty.hidden = has || s.loading;
+      stack.hidden = !has; actions.hidden = !has; empty.hidden = has || s.loading || (!open && !s.error); emptyBack.hidden = !open;
       host.classList.toggle("loading", !!s.loading);
       if (has) approveBtn.textContent = D.approveLabel(show[0]);
       stale.hidden = !s.stale;
       if (s.stale) stale.textContent = "Offline. Showing the deck from " + new Date(s.stale).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) + ". Swipes need a connection.";
       cleared.textContent = s.loading && !has ? "Loading" : s.cards.length + (s.cards.length === 1 ? " card" : " cards") + " left, " + s.cleared + " cleared today";
       if (!has && !s.loading) {
-        q("[data-empty-title]").textContent = s.error ? "Could not load the deck" : "Deck clear";
+        q("[data-empty-title]").textContent = s.error ? "Could not load the deck" : open && open !== "all" ? "Stack clear" : "Deck clear";
         var next = s.next ? "Next check: " + s.next.name + " at " + new Date(s.next.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "No collectors have reported yet.";
         q("[data-empty-note]").textContent = s.error ? s.error : s.cleared + " cleared today. " + next;
       }
@@ -220,8 +248,9 @@
     document.addEventListener("keydown", function (e) {
       if (host.hidden || sheet.open || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       var dir = { ArrowRight: "right", ArrowLeft: "left", ArrowUp: "up", ArrowDown: "down", r: "down" }[e.key];
-      if (dir && deck.top()) { e.preventDefault(); commit(dir); }
-      else if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("card")) { e.preventDefault(); var c = deck.top(); uiOf(c.id).expanded = !uiOf(c.id).expanded; render(deck.state); topNode().focus(); }
+      if (dir && top()) { e.preventDefault(); commit(dir); }
+      else if (e.key === "Escape" && open && !sheet.open) go(null);
+      else if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("card")) { e.preventDefault(); var c = top(); if (!c) return; uiOf(c.id).expanded = !uiOf(c.id).expanded; render(deck.state); topNode().focus(); }
       else if (e.key === "z" && deck.state.toast && deck.state.toast.undo) deck.undo();
     });
     // Revised cards come back on their own schedule: refresh when idle, on return to the tab, and on demand.
@@ -234,7 +263,8 @@
       if (s.toast && s.toast.keepNote) s.toast.keepNoteText = s.toast.keepNote;
       render(s);
     };
-    return { render: render };
+    open = hashStack(); deck.stack = open || "all";
+    return { render: render, open: function () { return open; } };
   }
 
   root.HQDeckUI = { mount: mount };
