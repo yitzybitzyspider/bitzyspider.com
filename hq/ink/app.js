@@ -448,9 +448,13 @@ function makeCard(card,seed){
   return el;
 }
 const seedOf=key=>{let h=7;for(const ch of String(key))h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;return h%100000};
+let COL=[];const colOf=di=>COL[di]==null?di:COL[di];
 function buildTable(){
   const box=$('#decks');box.innerHTML='';cardEls.clear();
-  S.decks.forEach((d,ci)=>{
+  // columns are settled once per visit, so a deck never jumps while cards are being decided
+  COL=M.tableOrder(S.decks);
+  S.decks.forEach((d,di)=>{
+    const ci=colOf(di);
     const dk=document.createElement('div');dk.className='deck';dk.id='deck-'+d.id;dk.style.cssText=`left:${COLX[ci]-122}px;top:${DECKY}px`;
     const nm=document.createElement('div');nm.className='dname';nm.id='dname-'+d.id;nm.style.cssText=`left:${COLX[ci]+138}px;top:${DECKY+92}px`;
     box.append(dk,nm);
@@ -459,13 +463,17 @@ function buildTable(){
 }
 function layoutTable(fresh){
   const box=$('#decks');let urgent=null;const shown=new Set();
-  S.decks.forEach((d,ci)=>{
+  S.decks.forEach((d,di)=>{
+    const ci=colOf(di);
     // the stack shows exactly the cards still face down: one layer for each
     const t=M.tableStack(d.cards.length),rest=t.layers,dk=$('#deck-'+d.id),h=t.h;
     dk.classList.toggle('empty',rest===0);
     let sh=[];for(let i=1;i<=rest;i++)sh.push(`0 ${(i*h-.6).toFixed(2)}px 0 ${i%2?'#e9dfc9':'#efe6d2'}`,`0 ${(i*h).toFixed(2)}px 0 rgba(${INK},.34)`);
     sh.push(`0 ${rest?8+rest*h:0}px 14px -9px rgba(${INK},.5)`);dk.style.boxShadow=sh.join(',');
-    const nm=$('#dname-'+d.id);nm.textContent=d.name;nm.append(mk('small',null,d.cards.length?d.cards.length+' waiting':'clear'));
+    // a deck with nothing waiting carries its name inside its own empty outline; the others name themselves to the right
+    const nm=$('#dname-'+d.id),bare=!d.cards.length;nm.classList.toggle('in',bare);
+    nm.style.left=(bare?COLX[ci]-110:COLX[ci]+138)+'px';nm.style.top=(bare?DECKY+46:DECKY+92)+'px';
+    nm.textContent=d.name;nm.append(mk('small',null,d.cards.length?d.cards.length+' waiting':'clear'));
     d.cards.forEach((card,ri)=>{
       if(ri>2)return;
       let el=cardEls.get(card.key);shown.add(card.key);
@@ -487,7 +495,7 @@ function layoutTable(fresh){
 // deck names share one size, small enough that the longest stops short of the next deck (or the paper's edge)
 function fitNames(){
   const els=$$('#table .dname');els.forEach(e=>e.style.fontSize='');let k=1;
-  els.forEach((e,ci)=>{const room=(ci<COLX.length-1?COLX[ci+1]-122:1600)-(COLX[ci]+138)-12;e.style.maxWidth='';const w=e.scrollWidth;e.style.maxWidth=room+'px';if(w>room)k=Math.min(k,room/w)});
+  els.forEach((e,di)=>{const ci=colOf(di),room=e.classList.contains('in')?220:(ci<COLX.length-1?COLX[ci+1]-122:1600)-(COLX[ci]+138)-12;e.style.maxWidth='';const w=e.scrollWidth;e.style.maxWidth=room+'px';if(w>room)k=Math.min(k,room/w)});
   if(k<1)els.forEach(e=>e.style.fontSize=Math.max(11,Math.floor(16*k*10)/10)+'px');
 }
 function bringUp(id){const hit=M.find(S.decks,id);if(hit&&hit.i>2){hit.d.cards.splice(hit.i,1);hit.d.cards.unshift(hit.card)}}

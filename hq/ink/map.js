@@ -255,6 +255,13 @@
   function fieldStack(n) { return { layers: n, h: n ? Math.min(1.5, 45 / n) : 0 }; }
   // On the table, three lie face up and the deck holds the rest, one layer each.
   function tableStack(n) { var up = Math.min(3, n); return { faceUp: up, layers: n - up, h: Math.min(2.3, 31 / Math.max(1, n - up)) }; }
+  // Which column each deck takes: decks holding cards fill from the left in their usual order, empty decks go to the right.
+  function tableOrder(decks) {
+    var full = [], empty = [], col = [];
+    (decks || []).forEach(function (d, i) { (d && d.cards && d.cards.length ? full : empty).push(i); });
+    full.concat(empty).forEach(function (di, c) { col[di] = c; });
+    return col;
+  }
 
   // ---------- where everyone stands on the field (1600 x 900). Places are handed out by state. ----------
   var SPOT = { hammer: [903, 574, -1], hold: [877, 574, -1], brace: [826, 576, 1], carry: [1050, 722, 1], pace: [520, 486, 1] };
@@ -307,7 +314,7 @@
   var api = { PORTRAITS: PORTRAITS, PERSONAS: PERSONAS, POOL: POOL, KIND_WORDS: KIND_WORDS, DECKS: DECKS, SPOT: SPOT, ZONE: ZONE, TABLE: TABLE, FACE_MAX: FACE_MAX,
     figure: figure, cast: cast, ownerOf: ownerOf, preparedBy: preparedBy, deckOf: deckOf, face: face, daysWaiting: daysWaiting, faceText: faceText, plain: plain,
     card: card, cards: cards, sheet: sheet, group: group, find: find, count: count, nextCard: nextCard, merge: merge, asideTime: asideTime,
-    dots: dots, dotsNote: dotsNote, lines: lines, needsYou: needsYou, fieldStack: fieldStack, tableStack: tableStack, inTable: inTable, place: place };
+    dots: dots, dotsNote: dotsNote, lines: lines, needsYou: needsYou, fieldStack: fieldStack, tableStack: tableStack, tableOrder: tableOrder, inTable: inTable, place: place };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.HQInkMap = api;
 })(typeof window !== "undefined" ? window : globalThis);

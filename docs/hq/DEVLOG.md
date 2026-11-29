@@ -403,3 +403,11 @@ What changed. On the ink table a long deck name ("Community", "Hackathon") ran i
 Verified. `scripts/hq/test.sh`: HQ TESTS PASS, 11 suites, 587 checks (clean database skipped locally, no PGHOST). Headless Chrome on localhost with `?demo=1&still&view=table`: before, "Community" overlapped deck four; after, all four names read 13.2px with a clear gap, and the note sits in the right margin clear of cards and names. The field view's note is unchanged.
 
 Not verified. Real signed-in data, Safari, iOS and phone widths. No new test: the fit is layout, checked by eye in the screenshots.
+
+## 2026-11-29 14:50  Ink HQ table: decks with cards on the left, empty decks on the right  (author: Claude Code on Fable 5.2, fast lane in the router session, refs: #140, D-081)
+
+What changed. New pure `M.tableOrder(decks)` in `hq/ink/map.js` gives each deck its column: decks with cards first in their usual order, empty decks after. `hq/ink/app.js` works it out once in `buildTable()` and places decks, cards and names by it (`colOf`); the deal still runs left to right. A deck with no cards shows its name and "clear" inside its empty outline (`.dname.in` in `index.html`). No change to data, flow, what opens next or what is written.
+
+Verified. `scripts/hq/test.sh`: HQ TESTS PASS, 11 suites, 595 checks (8 new "table order" checks in `tests/hq-ink.js`; clean database skipped locally, no PGHOST). Deliberate break: `tableOrder` putting empty decks first failed 4 of the new checks by name; restored, all pass. Headless Chrome on localhost in sample mode: with every deck holding cards the table is unchanged; with a scratch copy whose sample data had Startup and Community empty, Hackathon and Inputs took the two left columns with their cards under them and the two empty decks sat right with their names inside the outlines.
+
+Not verified. Real signed-in data. A deck emptying or refilling during a visit was not watched in a browser (by D-081 (2) it stays put until the table is reopened). Safari, iOS and phone widths.
