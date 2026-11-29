@@ -331,3 +331,11 @@ What changed. Finished the #81 ticket (Touches, Settled choices, Acceptance crit
 Verified. `.venv/bin/python -m pytest tests -q` in the agents repo: 328 passed, 3 skipped, including 26 new cases in `tests/test_birthdays.py`. Two deliberate breaks (window `<` to `<=`, matching ambiguous calendar names) each failed their case and were restored. A test holds the People client to `connections` only, so no Contacts write exists.
 
 Not verified. No live run: no Contacts token yet (Yitzy runs `.venv/bin/python -m collectors.birthdays auth`) and `CAL_PERSONAL` is not in the agents `.env`. The real feed was not parsed, so real summary formats are covered only by fixtures. The launchd job is not installed. Agents CI is blocked by billing; pytest ran locally.
+
+## 2026-11-28 #90 Job pipeline  (author: Claude Code on Opus 5.5, worker session under the router, refs: #90, D-073, F-026)
+
+What changed. Ticket finished first (Touches, Settled choices, named test cases) with worker picks pre-approved by Yitzy. Migration `0012_job_pipeline.sql`: `hq_job_stage_rank`, `hq_set_job_stage` (forward only, closed from any, history in `raw.stage_history`), trigger `cards_keep_job_stage` so a re-file cannot move a stage back, view `job_pipeline` over every staged card in any status. New SQL suite `supabase/tests/jobs.sql` in `test-db.sh`. bitzy-hq-agents: `hq jobs` (pipeline by stage) and `hq job-stage <key> <stage>`, CMG posting cards now carry `raw.stage = 'found'`, `tests/test_jobs.py` and one CMG case.
+
+Verified. Clean database suite on a local Postgres 17: every suite passes including `jobs`, no rows left, anon holds nothing. Deliberate breaks, each restored: dropping the backward check, disabling the trigger, leaving the view readable by anon, hiding done cards from the view; each failed the database suite. Agents repo `pytest`: 337 passed; breaks to the CMG stage, the refusal exit code, the stage choice list and the deadline line each failed their case.
+
+Not verified. Not applied to the live project: the router applies the migration after merge. No deck control for applied yet (follow-up). No Handshake or LinkedIn collector (deferred, D-073).
