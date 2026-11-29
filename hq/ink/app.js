@@ -482,6 +482,13 @@ function layoutTable(fresh){
   $$('.card .mark').forEach(m=>m.remove());
   if(urgent&&cardEls.get(urgent.key)){const m=new Image();m.src='assets/seal.webp';m.className='mark';m.alt='Waited longest';cardEls.get(urgent.key).append(m)}
   $('#cleared').classList.toggle('on',waiting()===0);
+  fitNames();
+}
+// deck names share one size, small enough that the longest stops short of the next deck (or the paper's edge)
+function fitNames(){
+  const els=$$('#table .dname');els.forEach(e=>e.style.fontSize='');let k=1;
+  els.forEach((e,ci)=>{const room=(ci<COLX.length-1?COLX[ci+1]-122:1600)-(COLX[ci]+138)-12;e.style.maxWidth='';const w=e.scrollWidth;e.style.maxWidth=room+'px';if(w>room)k=Math.min(k,room/w)});
+  if(k<1)els.forEach(e=>e.style.fontSize=Math.max(11,Math.floor(16*k*10)/10)+'px');
 }
 function bringUp(id){const hit=M.find(S.decks,id);if(hit&&hit.i>2){hit.d.cards.splice(hit.i,1);hit.d.cards.unshift(hit.card)}}
 function setLine(t){F.setLine(t)}

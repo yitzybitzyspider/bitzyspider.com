@@ -69,7 +69,7 @@ button{font:inherit;color:inherit}
 #table .deck.empty{background:none;box-shadow:none!important}
 #table .deck.empty::before{opacity:0}
 #table .deck.empty::after{box-shadow:inset 0 0 0 1px rgba(var(--ink),.14)}
-#table .dname{position:absolute;font-size:16px;letter-spacing:.14em;text-transform:uppercase;color:rgba(var(--ink),.62);transition:opacity .8s;white-space:nowrap}
+#table .dname{position:absolute;font-size:16px;letter-spacing:.14em;text-transform:uppercase;color:rgba(var(--ink),.62);transition:opacity .8s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #table .dname small{display:block;font-size:12.5px;font-style:italic;text-transform:none;letter-spacing:.01em;color:rgba(var(--ink),.45);margin-top:2px}
 
 .card{
@@ -143,6 +143,8 @@ a.act{text-decoration:none;display:inline-block}
 #state.on{display:flex}#state p{margin:0;max-width:900px;text-align:center}
 .fine{position:absolute;bottom:14px;z-index:30;font-style:italic;font-size:13.5px;color:rgba(var(--ink),.5);opacity:0;transition:opacity .6s;pointer-events:none}
 .fine.on{opacity:1}#stale{left:0;right:0;text-align:center}#demo{right:28px;top:18px;bottom:auto}
+#stage:has(#table.on) #demo{top:200px;right:34px;writing-mode:vertical-rl}
+#stage:has(#table.open) #demo{opacity:0}
 
 /* ---------- one person ---------- */
 #person .portrait{position:absolute;pointer-events:none;
