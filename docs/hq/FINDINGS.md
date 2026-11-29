@@ -95,3 +95,7 @@ F-026 Worker sessions that report through `hq agent-ping` (D-051) register as so
 ## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #90)
 
 F-027 `hq_upsert_card` replaces `cards.raw` whenever the payload carries `raw`, so any state kept in `raw` (a job stage, its history) is wiped by the next re-file from a collector or the applier. Rule: state that someone other than the filing agent changes must be protected by the database (here a trigger), or live outside `raw`; never trust a collector to copy it forward.
+
+## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #80)
+
+F-028 The "manual card migration" in #80 had nothing to move: all 11 `manual:` cards on the Task Board were either checked, in Done, or Haas quizzes from September and October still open. Filing them as written would have put four stale quiz reminders on the deck. Rule: before migrating real data, dry run it against the live source and read the list; an item that is long past is not work to move.
