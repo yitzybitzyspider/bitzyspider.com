@@ -323,3 +323,11 @@ What changed. bitzy-hq-agents PR 15: new `exporter/` writes `<vault>/HQ/<date>.m
 Verified. `pytest -q` locally: 302 passed, 3 skipped, 16 new cases. Two deliberate breaks each failed a test (the second only after F-024's fix). Live: `--date yesterday` twice against the real vault, second run `0 written, 5 unchanged`, diff empty. `launchctl kickstart` of the loaded job: exit 0, `HQ/2026-11-28.md` written.
 
 Not verified. A real 23:30 firing (first one tonight). Agents Actions CI (blocked by billing). How the note reads in Obsidian is for Yitzy's eyes.
+
+## 2026-11-28 #81 Birthdays collector  (author: Claude Code on Opus 5.5, worker session under the router, refs: #81, D-072, F-025)
+
+What changed. Finished the #81 ticket (Touches, Settled choices, Acceptance criteria, Edge cases, named Test cases, Logs, Models) with pre-approved worker picks (D-072). bitzy-hq-agents gained `collectors/birthdays/` (merged as bitzy-hq-agents#16): People API read-only plus the `CAL_PERSONAL` iCal feed, deduped by person, one birthday card per person in the next 7 days with a template draft for the later Beeper executor, and one batch card per day proposing Contacts birthdays the calendar knows. A launchd template runs it daily at 07:00.
+
+Verified. `.venv/bin/python -m pytest tests -q` in the agents repo: 328 passed, 3 skipped, including 26 new cases in `tests/test_birthdays.py`. Two deliberate breaks (window `<` to `<=`, matching ambiguous calendar names) each failed their case and were restored. A test holds the People client to `connections` only, so no Contacts write exists.
+
+Not verified. No live run: no Contacts token yet (Yitzy runs `.venv/bin/python -m collectors.birthdays auth`) and `CAL_PERSONAL` is not in the agents `.env`. The real feed was not parsed, so real summary formats are covered only by fixtures. The launchd job is not installed. Agents CI is blocked by billing; pytest ran locally.

@@ -83,3 +83,7 @@ F-023 Two from the command executor. (1) #129 says to claim rows "with the exist
 ## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #79)
 
 F-024 The deliberate break on #79 showed a blind test: removing the heading escape left the suite green, because the test looked for `#` at the start of a line while bodies are quoted under `> `, and `> # x` is still a heading in Markdown. Rule: a test for "cannot inject structure" must match the structure as the renderer sees it (prefixes included), and it only counts once the break makes it fail.
+
+## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #81)
+
+F-025 Two from the birthdays collector. (1) #81 named "the CAL_PERSONAL feed" but no HQ doc or code defined it; it lives in `~/Sites/haas-sync/calendars.env` as an iCal address. Rule: when an issue names a variable, grep the sibling projects too, and the ticket says where it lives. (2) A backslash escape typed into a quoted heredoc landed one backslash short and only showed as a SyntaxWarning. Rule: run new Python tests with `-W error::SyntaxWarning` once.
