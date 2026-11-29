@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14110d">
+<title>HQ · the field</title>
+<link rel="icon" href="../icons/icon-192.png">
+<style>
+:root{
+  --ink:40,34,28;
+  --serif:"Iowan Old Style","Hoefler Text","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#14110d;overflow:hidden}
+button{font:inherit;color:inherit}
+#stage{
+  position:fixed;left:50%;top:50%;width:1600px;height:900px;margin:-450px 0 0 -800px;
+  overflow:hidden;border-radius:16px;background:#e7dfcf;
+  font-family:var(--serif);color:rgba(var(--ink),.86);
+  -webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;
+}
+.view{position:absolute;inset:0;display:none}
+.view.on{display:block}
+.paper{background:#ece2cc url(assets/paper.webp) center/cover}
+
+/* ---------- the field ---------- */
+#field .cam{position:absolute;inset:0;transition:transform 1.5s cubic-bezier(.55,0,.2,1);will-change:transform}
+#field .cam.in{transform:scale(2.6)}
+#field .cam.snap{transition:none}
+#field .par{position:absolute;inset:0;will-change:transform}
+#field .par>img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+#figs,#mist{position:absolute;left:0;top:0;width:1600px;height:900px;pointer-events:none}
+#figs{filter:blur(.3px)}
+#stacks{position:absolute;left:0;top:640px;width:560px;height:260px;pointer-events:none}
+#mist{-webkit-mask-image:radial-gradient(ellipse 720px 330px at 0% 100%,transparent 62%,#000 100%);mask-image:radial-gradient(ellipse 720px 330px at 0% 100%,transparent 62%,#000 100%)}
+.hot{position:absolute;background:none;border:0;padding:0;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
+.tag{
+  position:absolute;transform:translate(-50%,-100%) translateY(6px);text-align:center;white-space:nowrap;pointer-events:none;
+  opacity:0;transition:opacity .6s,transform .6s;font-size:17px;letter-spacing:.02em;color:rgba(var(--ink),.82);
+  text-shadow:0 0 10px #e9e2d2,0 0 18px #e9e2d2,0 0 26px #e9e2d2;
+}
+.tag small{display:block;font-size:12.5px;font-style:italic;letter-spacing:.01em;color:rgba(var(--ink),.58);margin-top:1px}
+.tag.on{opacity:1;transform:translate(-50%,-100%)}
+
+/* ---------- the veil of mist between places ---------- */
+#veil{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .95s ease-in-out;
+  background:
+    radial-gradient(ellipse 60% 50% at 30% 40%,rgba(246,240,226,.9),transparent 70%),
+    radial-gradient(ellipse 50% 60% at 75% 65%,rgba(240,233,218,.9),transparent 70%),
+    #e9e1d0;z-index:40}
+#veil.on{opacity:1}
+#grain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:multiply;opacity:.5;z-index:50}
+#edge{position:absolute;inset:0;pointer-events:none;z-index:51;box-shadow:inset 0 0 140px rgba(96,78,48,.16),inset 0 0 30px rgba(96,78,48,.10);border-radius:16px}
+
+/* ---------- way back ---------- */
+.back{position:absolute;left:26px;top:20px;z-index:30;background:none;border:0;cursor:pointer;display:flex;align-items:center;gap:8px;
+  font-style:italic;font-size:15px;color:rgba(var(--ink),.5);padding:6px 8px;transition:color .4s;outline:none}
+.back:hover,.back:focus-visible{color:rgba(var(--ink),.9)}
+.back svg{width:30px;height:12px;overflow:visible}
+.back path{fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- the table ---------- */
+#table .deck{position:absolute;width:244px;height:132px;border-radius:13px 15px 12px 14px/14px 12px 15px 13px;
+  background:#efe6d2;transition:opacity .8s,filter .6s,box-shadow .6s}
+#table .deck::before{content:"";position:absolute;inset:6px;border-radius:8px;background:url(assets/deckback.webp) center/100% 100% no-repeat;opacity:.9}
+#table .deck::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(var(--ink),.22),inset 0 0 16px rgba(120,96,60,.2)}
+#table .deck.empty{background:none;box-shadow:none!important}
+#table .deck.empty::before{opacity:0}
+#table .deck.empty::after{box-shadow:inset 0 0 0 1px rgba(var(--ink),.14)}
+#table .dname{position:absolute;font-size:16px;letter-spacing:.14em;text-transform:uppercase;color:rgba(var(--ink),.62);transition:opacity .8s;white-space:nowrap}
+#table .dname small{display:block;font-size:12.5px;font-style:italic;text-transform:none;letter-spacing:.01em;color:rgba(var(--ink),.45);margin-top:2px}
+
+.card{
+  position:absolute;width:252px;height:228px;padding:0;border:0;text-align:left;cursor:pointer;outline:none;background:#ece2cc;
+  border-radius:12px 14px 11px 15px/14px 11px 15px 12px;overflow:hidden;
+  box-shadow:0 1px 0 rgba(var(--ink),.28),0 2px 0 #e2d7bf,0 3px 1px rgba(var(--ink),.22),0 12px 18px -12px rgba(var(--ink),.5);
+  transform:rotate(var(--rot,0deg));transform-origin:50% 50%;
+  transition:transform .95s cubic-bezier(.2,.75,.2,1),opacity .8s,top .8s cubic-bezier(.3,.7,.2,1),filter .6s,box-shadow .5s;
+  -webkit-tap-highlight-color:transparent;
+}
+.card:hover,.card:focus-visible{transform:translateY(-5px) rotate(var(--rot,0deg));box-shadow:0 1px 0 rgba(var(--ink),.28),0 2px 0 #e2d7bf,0 3px 1px rgba(var(--ink),.22),0 22px 24px -14px rgba(var(--ink),.5)}
+.card.undealt{opacity:0;transform:translateY(var(--from,-200px)) scale(.94) rotate(0deg)}
+.card.aside{filter:saturate(.6) opacity(.55)}
+.card .face{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.card .ttl{position:absolute;left:13.5%;top:5.6%;width:64%;height:11%;display:flex;align-items:center;font-weight:700;font-size:14.6px;letter-spacing:.012em;color:rgba(var(--ink),.9);white-space:nowrap}
+.card .txt{position:absolute;left:9%;right:22%;top:74.5%;margin:0;font-size:10.6px;line-height:13.3px;color:rgba(var(--ink),.82);
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-height:40px;overflow-wrap:anywhere}
+.card .num{position:absolute;left:87.6%;top:86.2%;transform:translate(-50%,-52%);font-size:16.5px;color:rgba(var(--ink),.85)}
+.card .mark{position:absolute;left:8.5%;top:56%;width:20px;height:20px;transition:opacity .5s}
+.card .stamp{position:absolute;right:9%;top:40%;width:46px;height:46px;opacity:0;pointer-events:none}
+.card .stamp.down{animation:stamp .5s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes stamp{0%{opacity:0;transform:scale(1.9) rotate(-9deg)}55%{opacity:1;transform:scale(.94) rotate(2deg)}100%{opacity:.96;transform:scale(1) rotate(1deg)}}
+@keyframes thud{0%,100%{translate:0 0}30%{translate:0 2.5px}60%{translate:0 -1px}}
+
+#table.open .card:not(.open),#table.open .deck,#table.open .dname{opacity:.13;filter:blur(1.6px);pointer-events:none}
+#table.open .card .mark{opacity:0}
+.card.open{z-index:20;cursor:default;box-shadow:0 1px 0 rgba(var(--ink),.28),0 2px 0 #e2d7bf,0 3px 1px rgba(var(--ink),.2),0 30px 34px -22px rgba(var(--ink),.5)}
+.card.open.hit{animation:thud .3s}
+.card.gone{opacity:0!important;pointer-events:none}
+#shade{position:absolute;inset:0;border:0;background:none;display:none;cursor:default;z-index:10}
+#table.open #shade{display:block}
+#sheet{position:absolute;left:770px;top:128px;width:690px;z-index:21;opacity:0;pointer-events:none;transition:opacity .4s}
+#table.open #sheet{opacity:1;pointer-events:auto;transition:opacity .8s .3s}
+#table.open #sheet.swap{opacity:0;transition:opacity .3s}
+#sheet .by{font-style:italic;font-size:15.5px;color:rgba(var(--ink),.58)}
+#sheet .by button{background:none;border:0;padding:0;cursor:pointer;font-style:italic;color:rgba(var(--ink),.8);border-bottom:1px solid rgba(var(--ink),.3)}
+#sheet h2{font-size:35px;line-height:1.14;font-weight:600;margin:10px 0 20px;letter-spacing:.004em;color:rgba(var(--ink),.9);text-wrap:balance;overflow-wrap:anywhere}
+#sheet h2.long{font-size:26px}
+#sheet h2.longer{font-size:20px;line-height:1.3}
+#sheet .work{font-size:17.5px;line-height:1.64;white-space:pre-line;color:rgba(var(--ink),.8);max-height:372px;overflow:auto;padding-right:12px;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+#sheet h2.long+.work{max-height:300px}#sheet h2.longer+.work{max-height:220px}
+#sheet .work p{margin:0 0 16px}#sheet .work p:last-child{margin-bottom:0}
+#sheet .work .draft{padding-left:16px;border-left:1px solid rgba(var(--ink),.22)}
+#sheet .work .reason,#sheet .work .note{font-style:italic;color:rgba(var(--ink),.62)}
+#sheet .acts{display:flex;gap:56px;margin-top:38px;align-items:flex-end;height:54px}
+#sheet .left{margin-left:auto;font-style:italic;font-size:14.5px;color:rgba(var(--ink),.45);padding-bottom:17px}
+.act{background:none;border:0;cursor:pointer;position:relative;padding:0 3px 17px;white-space:nowrap;flex:none;font-size:23px;letter-spacing:.01em;color:rgba(var(--ink),.74);transition:color .35s;outline:none}
+.act i{position:absolute;left:0;bottom:0;width:100%;height:13px;background:left center/100% 100% no-repeat;opacity:.8;transition:opacity .35s,transform .5s;transform-origin:0 50%}
+.act.s1 i{background-image:url(assets/stroke1.webp)}
+.act.s2 i{background-image:url(assets/stroke2.webp)}
+.act.s3 i{background-image:url(assets/stroke3.webp);height:11px}
+a.act{text-decoration:none;display:inline-block}
+#sheet .rows{display:none;font-size:19px}
+#sheet.batch .rows{display:inline-block}#sheet.batch .acts{gap:40px}#sheet.batch [data-do=approve]{display:none}
+#sheet .err{margin:14px 0 0;min-height:22px;font-style:italic;font-size:16px;color:rgba(120,44,30,.86)}
+.act:hover,.act:focus-visible{color:rgba(var(--ink),.98)}
+.act:hover i,.act:focus-visible i{opacity:1;transform:scaleX(1.06)}
+#sheet .note{display:none;align-items:flex-end;gap:26px;margin-top:38px;height:54px}
+#sheet.noting .acts{display:none}
+#sheet.noting .note{display:flex}
+#sheet .note input{flex:1;background:none;border:0;outline:none;font:inherit;font-size:20px;font-style:italic;color:rgba(var(--ink),.88);padding:4px 2px 12px;
+  background:url(assets/stroke3.webp) left bottom/100% 9px no-repeat}
+#sheet .note input::placeholder{color:rgba(var(--ink),.38)}
+#sheet.busy{pointer-events:none!important}
+#sheet.busy .acts,#sheet.busy .note{opacity:.25;transition:opacity .4s}
+#cleared{position:absolute;left:0;right:0;top:400px;text-align:center;font-style:italic;font-size:22px;color:rgba(var(--ink),.5);opacity:0;transition:opacity 1.6s;pointer-events:none}
+#cleared.on{opacity:1}
+#notice{position:absolute;left:0;right:0;top:92px;text-align:center;font-style:italic;font-size:19px;color:rgba(var(--ink),.7);opacity:0;transition:opacity .8s;pointer-events:none;z-index:25}
+#notice.on{opacity:1}
+#state{position:absolute;inset:0;z-index:45;display:none;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:#ece2cc url(assets/paper.webp) center/cover;font-style:italic;font-size:22px;color:rgba(var(--ink),.6)}
+#state.on{display:flex}#state p{margin:0;max-width:900px;text-align:center}
+.fine{position:absolute;bottom:14px;z-index:30;font-style:italic;font-size:13.5px;color:rgba(var(--ink),.5);opacity:0;transition:opacity .6s;pointer-events:none}
+.fine.on{opacity:1}#stale{left:0;right:0;text-align:center}#demo{right:28px;top:18px;bottom:auto}
+
+/* ---------- one person ---------- */
+#person .portrait{position:absolute;pointer-events:none;
+  -webkit-mask-image:linear-gradient(180deg,#000 82%,transparent 99%);mask-image:linear-gradient(180deg,#000 82%,transparent 99%)}
+#person .plate{position:absolute;left:837px;top:208px;width:543px;height:148px;background:url(assets/plate.webp) center/100% 100% no-repeat;display:grid;place-items:center}
+#person .plate span{font-size:36px;letter-spacing:.09em;color:rgba(var(--ink),.88);padding-bottom:3px}
+#person .role{position:absolute;left:856px;top:370px;width:560px;font-style:italic;font-size:16.5px;line-height:1.4;color:rgba(var(--ink),.62)}
+#person .dots{position:absolute;left:842px;top:434px;width:560px;height:34px;display:flex;align-items:center;gap:32px}
+#person .dots svg{width:28px;height:28px;overflow:visible;flex:none}
+#person .dots em{font-size:13.5px;color:rgba(var(--ink),.5);margin-left:6px}
+#person .line{position:absolute;left:838px}
+#person .line p{margin:0;position:absolute;left:12px;bottom:100%;width:700px;line-height:1.22}
+#person .line img{display:block;width:100%;height:100%}
+#person .l1{top:553px;width:343px;height:37px}#person .l1 p{font-size:23px;color:rgba(var(--ink),.9);margin-bottom:-5px}
+#person .l2{top:615px;width:235px;height:33px}#person .l2 p{font-size:17.5px;color:rgba(var(--ink),.72);margin-bottom:-5px}
+#person .l3{top:678px;width:150px;height:30px}#person .l3 p{font-size:15px;color:rgba(var(--ink),.55);margin-bottom:-5px}
+#person .tower{position:absolute;left:1162px;top:492px;width:325px;height:279px;pointer-events:none;opacity:0}
+#pfig{position:absolute;left:1140px;top:470px;width:380px;height:340px;pointer-events:none;filter:blur(.35px)}
+#person .seal{position:absolute;left:1462px;top:754px;width:100px;height:100px;background:none;border:0;padding:0;cursor:pointer;display:none;outline:none}
+#person .seal img{width:100%;height:100%;display:block}
+#person .seal small{position:absolute;right:112px;top:38px;white-space:nowrap;font-style:italic;font-size:14.5px;color:rgba(var(--ink),.6);opacity:0;transition:opacity .5s}
+#person .seal:hover small,#person .seal:focus-visible small{opacity:1}
+#person.needs .seal{display:block}
+
+/* arrival on the album page: things settle in one at a time */
+#person .portrait,#person .plate,#person .role,#person .dots svg,#person .dots em,#person .line p,#person .tower,#pfig{opacity:0}
+#person.arrive .portrait{animation:wash 2s ease-out forwards}
+#person.arrive .plate{animation:fadeup 1.1s .5s ease-out forwards}
+#person.arrive .role{animation:fadeup 1.1s .8s ease-out forwards}
+#person.arrive .dots svg{animation:blot .7s ease-out forwards;animation-delay:calc(1.1s + var(--i)*.14s)}
+#person.arrive .dots em{animation:fadeup 1s 1.9s ease-out forwards}
+#person .line img{clip-path:inset(0 100% 0 0)}
+#person.arrive .line img{animation:draw 1s cubic-bezier(.3,.1,.2,1) forwards;animation-delay:calc(1.7s + var(--i)*.35s)}
+#person.arrive .line p{animation:fadeup .9s ease-out forwards;animation-delay:calc(1.95s + var(--i)*.35s)}
+#person.arrive.watch .tower{animation:fadeto 1.8s 1.6s ease-out forwards}
+#person.arrive #pfig{animation:fadeup 1.6s 1.9s ease-out forwards}
+#person.arrive .seal img{animation:stamp .5s 3.1s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes wash{0%{opacity:0;transform:translateX(-14px)}100%{opacity:1;transform:none}}
+@keyframes fadeup{0%{opacity:0;transform:translateY(5px)}100%{opacity:1;transform:none}}
+@keyframes fadeto{to{opacity:.95}}
+@keyframes blot{0%{opacity:0;transform:scale(.4)}60%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
+@keyframes draw{to{clip-path:inset(0 0 0 0)}}
+
+/* ---------- every motion on one sheet (press M) ---------- */
+#motions canvas{position:absolute;inset:0;width:1600px;height:900px;filter:blur(.3px)}
+#motions .cap{position:absolute;font-size:13.5px;font-style:italic;color:rgba(var(--ink),.6);transform:translateX(-50%);white-space:nowrap;text-align:center}
+#motions .cap b{font-style:normal;font-weight:400;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:rgba(var(--ink),.4);display:block}
+.still *{transition:none!important;animation-duration:.01s!important;animation-delay:0s!important}
+.still #person .portrait,.still #person .plate,.still #person .role,.still #person .dots svg,.still #person .dots em,.still #person .line p,.still #pfig{animation:none!important;opacity:1!important}
+.still #person .line img{animation:none!important;clip-path:none!important}
+.still #person.watch .tower{animation:none!important;opacity:.95!important}
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <section id="field" class="view on" aria-label="The field">
+    <div class="cam"><div class="par">
+      <img class="bg" src="assets/field.webp" alt="">
+      <canvas id="stacks"></canvas>
+      <canvas id="figs"></canvas>
+      <canvas id="mist"></canvas>
+      <div id="hots"></div>
+    </div></div>
+  </section>
+
+  <section id="table" class="view paper" aria-label="The table">
+    <button class="back" data-back><svg viewBox="0 0 30 12"><path d="M29 6.4 C21 5.2 12 7 1.5 6 M7 1.2 C5 3.4 3.4 4.8 1.5 6 C3.6 7.4 5.2 9 6.6 11"/></svg><span>the field</span></button>
+    <div id="decks"></div>
+    <div id="cleared">Nothing waits for you. The table is clear.</div>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <button id="shade" aria-label="Put the card down"></button>
+    <div id="sheet">
+      <div class="by"></div>
+      <h2></h2>
+      <div class="work"></div>
+      <div class="acts">
+        <a class="act s1 rows" href="../">Choose rows on the deck<i></i></a>
+        <button class="act s1" data-do="approve">Approve<i></i></button>
+        <button class="act s2" data-do="back">Send back<i></i></button>
+        <button class="act s3" data-do="aside">Set aside<i></i></button>
+        <span class="left"></span>
+      </div>
+      <form class="note">
+        <input type="text" maxlength="4000" autocomplete="off" aria-label="A note to send back">
+        <button class="act s2" type="submit">Send<i></i></button>
+      </form>
+      <p class="err" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section id="person" class="view paper" aria-label="One person">
+    <button class="back" data-back><svg viewBox="0 0 30 12"><path d="M29 6.4 C21 5.2 12 7 1.5 6 M7 1.2 C5 3.4 3.4 4.8 1.5 6 C3.6 7.4 5.2 9 6.6 11"/></svg><span>the field</span></button>
+    <img class="portrait" alt="">
+    <div class="plate"><span></span></div>
+    <div class="role"></div>
+    <div class="dots"></div>
+    <div class="line l1" style="--i:0"><p></p><img src="assets/stroke1.webp" alt=""></div>
+    <div class="line l2" style="--i:1"><p></p><img src="assets/stroke2.webp" alt=""></div>
+    <div class="line l3" style="--i:2"><p></p><img src="assets/stroke3.webp" alt=""></div>
+    <img class="tower" src="assets/tower.webp" alt="">
+    <canvas id="pfig"></canvas>
+    <button class="seal"><img src="assets/seal.webp" alt="Needs you"><small></small></button>
+  </section>
+
+  <section id="motions" class="view paper" aria-label="Every motion">
+    <button class="back" data-back><svg viewBox="0 0 30 12"><path d="M29 6.4 C21 5.2 12 7 1.5 6 M7 1.2 C5 3.4 3.4 4.8 1.5 6 C3.6 7.4 5.2 9 6.6 11"/></svg><span>the field</span></button>
+    <canvas id="mfig"></canvas>
+    <div id="mcaps"></div>
+  </section>
+
+  <div id="state" role="status" aria-live="polite"></div>
+  <p class="fine" id="stale">Could not reach HQ just now. Showing the last good read.</p>
+  <p class="fine" id="demo">Sample agents and cards. Sign in on /hq/ to see your own.</p>
+  <div id="veil"></div>
+  <canvas id="grain" width="800" height="450"></canvas>
+  <div id="edge"></div>
+</div>
+
+<noscript><p>HQ needs JavaScript.</p></noscript>
+<script src="../vendor/supabase-2.45.4.js"></script>
+<script src="../config.js"></script>
+<script src="../agents.js"></script>
+<script src="map.js"></script>
+<script src="store.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
