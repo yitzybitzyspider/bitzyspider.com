@@ -279,6 +279,18 @@ ok("scale: 40 agents all placed, none inside the table area; 60 cards counted as
 ok("scale: 40 agents never stand on top of each other", Object.values(sets).every(apart), Object.keys(sets).filter(k => !apart(sets[k])));
 ok("scale: unknown agents past the pool still draw", M.cast(Array.from({ length: 40 }, (_, i) => row("q" + String(i).padStart(2, "0")))).filter(a => a.portrait === "traveller").length === 30);
 ok("scale: 60 cards in one deck: three face up, 57 in the deck, 60 layers on the field", M.tableStack(60).faceUp === 3 && M.tableStack(60).layers === 57 && M.fieldStack(60).layers === 60 && M.fieldStack(60).h * 60 <= 45.01);
+{
+  const D = ns => ns.map((n, i) => ({ id: "d" + i, cards: Array.from({ length: n }, (_, k) => ({ id: i + "-" + k })) }));
+  const eq = (ns, want) => JSON.stringify(M.tableOrder(D(ns))) === JSON.stringify(want);
+  ok("table order: every deck has cards: columns stay as they were", eq([4, 2, 3, 5], [0, 1, 2, 3]), M.tableOrder(D([4, 2, 3, 5])));
+  ok("table order: an empty first deck goes to the far right, the rest shift left in order", eq([0, 2, 3, 5], [3, 0, 1, 2]), M.tableOrder(D([0, 2, 3, 5])));
+  ok("table order: empty decks in the middle go right and keep their own order", eq([4, 0, 0, 5], [0, 2, 3, 1]), M.tableOrder(D([4, 0, 0, 5])));
+  ok("table order: only the last deck has cards: it takes the first column", eq([0, 0, 0, 1], [1, 2, 3, 0]), M.tableOrder(D([0, 0, 0, 1])));
+  ok("table order: nothing waiting anywhere: columns stay as they were", eq([0, 0, 0, 0], [0, 1, 2, 3]), M.tableOrder(D([0, 0, 0, 0])));
+  ok("table order: every deck gets its own column, and no decks is no columns", [[3, 0, 1, 0], [0, 7, 0, 0], [1, 1, 0, 1]].every(ns => M.tableOrder(D(ns)).slice().sort().join() === "0,1,2,3") && M.tableOrder([]).length === 0 && M.tableOrder(null).length === 0);
+  ok("table order: the real buckets, one empty: the deck with nothing sits last", (() => { const g = M.group(M.cards([{ id: 1, bucket: "hackathon", kind: "do", title: "a" }, { id: 2, bucket: "community", kind: "do", title: "b" }, { id: 3, bucket: "inputs", kind: "do", title: "c" }], now)), col = M.tableOrder(g); return g.every((d, i) => (d.cards.length === 0) === (col[i] === g.length - 1)); })());
+  ok("table order: the page places decks, cards and names by it", /COL=M\.tableOrder\(S\.decks\)/.test(app) && (app.match(/const ci=colOf\(di\)/g) || []).length === 3);
+}
 ok("scale: no agents and no cards: nothing to draw, the cleared line, nothing throws", M.cast([]).length === 0 && M.place([]).length === 0 && M.count(M.group(M.cards([], now))) === 0 && M.nextCard(M.group([]), 0, 0) === null && M.tableStack(0).layers === 0 && html.includes("Nothing waits for you. The table is clear.") && /\$\('#cleared'\)\.classList\.toggle\('on',waiting\(\)===0\)/.test(app));
 
 // ---------------- the page and the database agree ----------------
