@@ -37,13 +37,15 @@ function boot(opts) {
     revise: async (id, note) => { calls.push({ op: "revise", id, note }); if (opts.failWrites) throw new Error("offline"); cards.find(c => c.id === id)._gone = true; },
     unswipe: async id => { calls.push({ op: "undo", id }); cards.find(c => c.id === id)._gone = false; }
   };
-  const win = { HQDeck: D, HQMarkdown: MD, matchMedia: () => ({ matches: true }), getSelection: () => "",
+  const loc = { _h: opts.hash === undefined ? "#stack=all" : opts.hash, sets: 0 };
+  Object.defineProperty(loc, "hash", { get() { return this._h; }, set(v) { this.sets++; this._h = v ? (v[0] === "#" ? v : "#" + v) : ""; } });
+  const win = { HQDeck: D, HQMarkdown: MD, location: loc, matchMedia: () => ({ matches: true }), getSelection: () => "",
                 addEventListener: (t, fn) => { (winL[t] = winL[t] || []).push(fn); } };
   new Function("window", "document", "setTimeout", "clearTimeout", "setInterval", uiSrc)(win, doc, timers.setTimeout, timers.clearTimeout, timers.setInterval);
   const deck = new D.Deck(api, null, () => new Date(2026, 10, 9, 10, 0), opts.cache);
   win.HQDeckUI.mount(host, deck);
   const $ = s => host.querySelector(s);
-  return { doc, host, deck, calls, timers, $, top: () => $(".card:last-child"), btn: dir => $('[data-dir="' + dir + '"]'),
+  return { doc, host, deck, calls, loc, hashchange: () => (winL.hashchange || []).forEach(fn => fn()), tile: id => $('.tile[data-id="' + id + '"]'), timers, $, top: () => $(".card:last-child"), btn: dir => $('[data-dir="' + dir + '"]'),
            key: (k, target) => (target || doc.body).fire("keydown", { key: k }), winFire: t => (winL[t] || []).forEach(fn => fn()), setCards: c => { cards = c; } };
 }
 const title = u => u.top().querySelector("h2").textContent;
@@ -196,6 +198,59 @@ async function go(u, fn) { fn(); await tick(); await tick(); }
   ok("no refresh mid-drag", loads === 1); u.top().fire("pointercancel", {});
   u.host.hidden = true; u.winFire("hq-refresh"); await tick();
   ok("no refresh when the deck is not on screen", loads === 1);
+
+  // ----- stacks grid (#128) -----
+  {
+    const SC = () => [
+      { id: 11, kind: "plan", source: "planner", bucket: "other", title: "Plan", created_at: "2026-11-09T08:00:00Z" },
+      { id: 12, kind: "approve", source: "gmail", bucket: "startup", title: "Mail A", proposed_action: { type: "email_reply" } },
+      { id: 13, kind: "do", source: "canvas", bucket: "inputs", title: "Read" },
+      { id: 14, kind: "approve", source: "gmail", bucket: "community", title: "Mail B", proposed_action: { type: "email_reply" } }
+    ];
+    u = boot({ hash: "", cards: SC() }); await u.deck.load();
+    const tiles = u.host.querySelectorAll(".tile");
+    ok("grid order and greyed empties", tiles.map(t => t.dataset.id).join() === "all,plan,alerts,email,todos,startup,hackathon,community,inputs,other"
+       && tiles.filter(t => t.disabled).map(t => t.dataset.id).join() === "alerts,todos,startup,hackathon,community,other"
+       && u.tile("email").querySelector(".n").textContent === "2" && u.tile("all").querySelector(".n").textContent === "4", tiles.map(t => t.textContent));
+    ok("app opens on the grid with no cards or buttons showing", !u.$("[data-grid]").hidden && u.$("[data-stack]").hidden && u.$("[data-actions]").hidden && u.$("[data-empty]").hidden);
+    const before = u.calls.length; u.key("ArrowLeft");
+    ok("keys on the grid never swipe a hidden card", u.calls.length === before);
+    u.tile("alerts").fire("click");
+    ok("an empty tile does not open", u.$("[data-openbar]").hidden && u.loc.sets === 0);
+    await go(u, () => { u.tile("email").fire("click"); u.tile("email").fire("click"); });
+    ok("double tap on a tile opens once", u.loc.sets === 1 && u.loc.hash === "#stack=email");
+    const ids = u.host.querySelectorAll(".card").map(c => c.dataset.id).join();
+    ok("open stack filters cards", ids === "14,12" && u.top().dataset.id === "12" && u.$("[data-open-name]").textContent === "Email" && u.$("[data-open-count]").textContent === "2 cards" && u.$("[data-grid]").hidden, ids);
+    await go(u, () => u.btn("left").fire("click"));
+    ok("swipe in stack sends the same action as today", u.calls[0].op === "swipe" && u.calls[0].id === 12 && u.calls[0].dir === "left" && u.calls[0].until === null);
+    ok("swipe in stack decrements the open count", u.$("[data-open-count]").textContent === "1 card" && u.top().dataset.id === "14");
+    await go(u, () => u.$("[data-back]").fire("click"));
+    ok("back returns to grid", !u.$("[data-grid]").hidden && u.$("[data-openbar]").hidden && u.$("[data-stack]").hidden && u.loc.hash === "");
+    ok("swipe in stack decrements tile and All", u.tile("email").querySelector(".n").textContent === "1" && u.tile("all").querySelector(".n").textContent === "3");
+    await go(u, () => u.tile("email").fire("click"));
+    await go(u, () => u.btn("right").fire("click"));
+    ok("last card shows Stack clear", !u.$("[data-empty]").hidden && u.$("[data-empty-title]").textContent === "Stack clear" && !u.$("[data-empty-back]").hidden && u.$("[data-actions]").hidden);
+    await go(u, () => u.$("[data-empty-back]").fire("click"));
+    ok("Stack clear's back button returns to the grid, email now grey", !u.$("[data-grid]").hidden && u.tile("email").disabled);
+    u.loc._h = "#stack=inputs"; u.hashchange();
+    ok("the phone back and forward buttons follow the hash", u.$("[data-open-name]").textContent === "Input" && u.top().dataset.id === "13");
+    u.loc._h = ""; u.hashchange();
+    ok("hash cleared by the back button shows the grid", !u.$("[data-grid]").hidden);
+  }
+  {
+    u = boot({ hash: "#stack=email", cards: [{ id: 1, kind: "approve", source: "gmail", bucket: "startup", title: "M" }, { id: 2, kind: "do", bucket: "other", title: "O" }] }); await u.deck.load();
+    ok("hash opens stack", u.$("[data-grid]").hidden && u.host.querySelectorAll(".card").length === 1 && u.top().dataset.id === "1");
+    // A realtime refresh changes the open card's kind: it leaves the open stack without a crash.
+    u.setCards([{ id: 1, kind: "alert", source: "gmail", bucket: "startup", title: "M" }, { id: 2, kind: "do", bucket: "other", title: "O" }]);
+    u.winFire("hq-refresh"); await tick(); await tick();
+    ok("a card that moves stacks while open leaves it without a crash", u.host.querySelectorAll(".card").length === 0 && u.$("[data-empty-title]").textContent === "Stack clear" && u.tile("alerts").querySelector(".n").textContent === "1");
+    u = boot({ hash: "#stack=bogus" }); await u.deck.load();
+    ok("bad hash shows grid", !u.$("[data-grid]").hidden && u.$("[data-stack]").hidden);
+    u = boot({ hash: "#stack=all" }); await u.deck.load();
+    ok("All is the whole mixed deck", u.$("[data-open-name]").textContent === "All" && u.$("[data-open-count]").textContent === "5 cards" && u.top().dataset.id === "1");
+    u = boot({ hash: "", cards: [] }); await u.deck.load();
+    ok("empty deck: all tiles grey and All says Nothing waiting", u.host.querySelectorAll(".tile").every(t => t.disabled) && u.tile("all").querySelector(".a").textContent === "Nothing waiting" && u.$("[data-empty]").hidden);
+  }
 
   console.log(failed ? failed + " failed" : "all pass");
   process.exit(failed ? 1 : 0);

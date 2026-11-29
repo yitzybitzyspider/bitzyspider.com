@@ -67,3 +67,7 @@ F-019 Two from building the morning planner. (1) Issue #82 asks for model id, to
 ## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #83)
 
 F-020 Three from building phone notifications. (1) A warden alert's card is inserted once, ever: its key has no date and the warden re-raises it next day through `hq_upsert_card`, which updates. So "fire on insert" buzzes the first time a problem appears and never again for the same problem. Rule: before keying a notification on insert, check whether the writer upserts on a stable key. (2) The first break of the update case passed: the once-per-day guard hid the extra call, so a trigger that also fired on updates looked silent. Rule: when a guard can absorb a mistake, assert the attempt did not happen (the log row count), not only that nothing went out. (3) `main` already fails the wiring suite's dash check on F-018, which quotes the character it warns about, and append-only rules forbid fixing that line. Rule: a log line describes a forbidden character by name, never by example.
+
+## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #128)
+
+F-021 The first break of the double tap guard survived: the tile handler had two guards (skip when already open, skip the hash write when it already matched), and removing either left the other doing the job, so the test could never fail. The redundant one was removed. Rule: when a break survives, look for a second guard covering the same case; keep one guard per rule so its test can fail.
