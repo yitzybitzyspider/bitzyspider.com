@@ -103,3 +103,7 @@ F-028 The "manual card migration" in #80 had nothing to move: all 11 `manual:` c
 ## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #91)
 
 F-029 A duplicate name in an agent-written table decides which row wins, so the same data in a different order can give a different card (caught when a reordered-input fingerprint test failed). Rule: any parser of agent-written tables states its duplicate policy (here: first row wins) and tests it, and fingerprint tests use inputs without duplicates.
+
+## 2026-11-28 23:10  (author: Claude Code on Fable 5.2, refs: D-077)
+
+F-030 Two things bit while building the field view. (a) A Markdown link whose address contains parentheses, such as `[x](javascript:alert(1))`, left a stray `)` in the plain-text summary line because the link pattern stopped at the first closing parenthesis. The hostile-title fixture from `demo.js` caught it. Rule: any plain-text reduction of card Markdown gets the hostile fixtures run through it, not only the HTML renderer. (b) Canva's image generator returns only 200 pixel previews through its connector; the full-size image comes out by wrapping one image in a one-page design and exporting that page. Wrapping several images in one design let the layout step merge and crop them. Rule: one image per design when exporting generated art.
