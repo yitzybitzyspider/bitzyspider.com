@@ -1,4 +1,4 @@
--- Job pipeline (#90, D-013, D-073). Stages live on cards.raw.stage: found, drafted, applied, interview, closed.
+-- Job pipeline (#90, D-013, D-074). Stages live on cards.raw.stage: found, drafted, applied, interview, closed.
 -- One function moves a stage (forward only, or to closed); a trigger stops a collector's re-file from moving it back;
 -- one view lists every staged card whatever its status, so an approved packet never drops out of sight (D-052).
 
