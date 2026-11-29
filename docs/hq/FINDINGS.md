@@ -87,3 +87,7 @@ F-024 The deliberate break on #79 showed a blind test: removing the heading esca
 ## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #81)
 
 F-025 Two from the birthdays collector. (1) #81 named "the CAL_PERSONAL feed" but no HQ doc or code defined it; it lives in `~/Sites/haas-sync/calendars.env` as an iCal address. Rule: when an issue names a variable, grep the sibling projects too, and the ticket says where it lives. (2) A backslash escape typed into a quoted heredoc landed one backslash short and only showed as a SyntaxWarning. Rule: run new Python tests with `-W error::SyntaxWarning` once.
+
+## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #93)
+
+F-026 Worker sessions that report through `hq agent-ping` (D-051) register as sources too, and the warden raises `warden:never:ticket-NN` alerts for them; on 2026-11-28 those were the only two open warden alerts. A reasoning pass fed them would file repair issues for chat sessions. Rule: the reasoning pass ignores alerts whose agent name starts with `ticket-`; anything that turns alerts into work must first ask whether the source is a real agent.
