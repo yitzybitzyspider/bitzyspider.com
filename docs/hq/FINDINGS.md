@@ -99,3 +99,7 @@ F-027 `hq_upsert_card` replaces `cards.raw` whenever the payload carries `raw`, 
 ## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #80)
 
 F-028 The "manual card migration" in #80 had nothing to move: all 11 `manual:` cards on the Task Board were either checked, in Done, or Haas quizzes from September and October still open. Filing them as written would have put four stale quiz reminders on the deck. Rule: before migrating real data, dry run it against the live source and read the list; an item that is long past is not work to move.
+
+## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #91)
+
+F-029 A duplicate name in an agent-written table decides which row wins, so the same data in a different order can give a different card (caught when a reordered-input fingerprint test failed). Rule: any parser of agent-written tables states its duplicate policy (here: first row wins) and tests it, and fingerprint tests use inputs without duplicates.
