@@ -339,3 +339,11 @@ What changed. Finished the #93 ticket (Touches, Must not touch, Settled choices,
 Verified. In the agents repo `pytest -q`: 346 passed, 3 skipped, including 18 cases in `tests/test_warden_reasoning.py`. Deliberate breaks (gh allowlist off, daily cap off, worker-session filter off) failed their cases and were restored. `python -m warden run --dry-run --fixture tests/fixtures/warden/inputs.json` prints two would-file issues and creates nothing. A live read with a stubbed model reached Supabase and GitHub: 2 open warden alerts, 16 open issues, FINDINGS read, 0 filed today.
 
 Not verified. No live model call and no live filing: there is no `ANTHROPIC_API_KEY` in the agents `.env` on the Mac, so the scheduled run will fail at the model until one is added. The "one live run reviewed by Yitzy" is his. The launchd job is not installed. Agents CI is blocked by billing; pytest ran locally.
+
+## 2026-11-28 #90 Job pipeline  (author: Claude Code on Opus 5.5, worker session under the router, refs: #90, D-074, F-027)
+
+What changed. Ticket finished first (Touches, Settled choices, named test cases) with worker picks pre-approved by Yitzy. Migration `0012_job_pipeline.sql`: `hq_job_stage_rank`, `hq_set_job_stage` (forward only, closed from any, history in `raw.stage_history`), trigger `cards_keep_job_stage` so a re-file cannot move a stage back, view `job_pipeline` over every staged card in any status. New SQL suite `supabase/tests/jobs.sql` in `test-db.sh`. bitzy-hq-agents: `hq jobs` (pipeline by stage) and `hq job-stage <key> <stage>`, CMG posting cards now carry `raw.stage = 'found'`, `tests/test_jobs.py` and one CMG case.
+
+Verified. Clean database suite on a local Postgres 17: every suite passes including `jobs`, no rows left, anon holds nothing. Deliberate breaks, each restored: dropping the backward check, disabling the trigger, leaving the view readable by anon, hiding done cards from the view; each failed the database suite. Agents repo `pytest`: 337 passed; breaks to the CMG stage, the refusal exit code, the stage choice list and the deadline line each failed their case.
+
+Not verified. Not applied to the live project: the router applies the migration after merge. No deck control for applied yet (follow-up). No Handshake or LinkedIn collector (deferred, D-074). Version 0.4.1.
