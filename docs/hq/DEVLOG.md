@@ -307,3 +307,11 @@ What changed. Migration `0011_commands.sql`: `actions.card_id` nullable for type
 Verified. `scripts/hq/test.sh` against a local Postgres 17 clean database: `HQ TESTS PASS: 8 suites, 397 checks`, clean database 13 checks including `commands`. Every named case in the issue is in the suites. Deliberate breaks, each restored: 7 in the deck and UI (one in-flight guard, rule 0, length check, clearing text on failure, empty check, wrong stack in payload, pending read on load), each failed its case; 3 in the migration (keeping `not null`, a 100000 limit, granting insert to anon), each failed the database suite. The first payload check had a NULL hole the suite caught (F-022).
 
 Not verified. Not applied to the live project yet (router applies after merge). No real iPhone keyboard: typing in the stack on the Home Screen app is for Yitzy's eyes. The executor that answers commands is the separate bitzy-hq-agents pull request.
+
+## 2026-11-28 #129 Stack command executor  (author: Claude Code on Opus 5.5, worker session under the router, refs: #129, D-070, F-023)
+
+What changed. bitzy-hq-agents gained `executors/command/`: it claims pending `command` rows (and stale claims after 15 minutes), reads the referenced cards and skips deleted ones, asks Opus 5.5 at high effort for steps from the fixed list (archive in HQ, Gmail draft, collector rerun, answer, refuse), files one result card `command:<id>` with `raw.stack`, the stack's bucket when it is a bucket stack, and `raw.usage`, then marks the row done or failed. A launchd template runs it every 2 minutes.
+
+Verified. `.venv/bin/python -m pytest` in the agents repo: 286 passed, 3 skipped, including every case named in the issue. 13 deliberate breaks (archive outside the list, drafts on foreign threads, the scope to-do, unknown collector names, swallowing a timeout, deleted ids, cost, bucket, refusal text, dashes, the conditional claim, stale claims, archiving non-open cards) each failed a test. The real Gmail draft path was built and called once with a fake token and reached Google (`RefreshError`), so the library wiring is real.
+
+Not verified. No live run against production: there is no compose token yet (Yitzy runs `python -m executors.command auth`), the launchd job is not installed, and no real command has gone through Opus. Agents CI is blocked by billing; pytest ran locally.

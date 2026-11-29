@@ -75,3 +75,7 @@ F-021 The first break of the double tap guard survived: the tile handler had two
 ## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #129)
 
 F-022 Two from the command box migration. (1) The issue asked to widen the `actions` type check, but `actions.type` never had one, and `card_id` was `not null`, which a stack-level command cannot meet. Rule: before writing "widen X", read the migration that defines X. (2) The first payload check let a row with no `stack` through: `jsonb_typeof(null)` is NULL and a NULL check passes. The suite caught it. Rule: wrap a jsonb shape check in `coalesce(..., false)`.
+
+## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #129)
+
+F-023 Two from the command executor. (1) #129 says to claim rows "with the existing claim pattern" and to rerun "through the existing rerun path", and to let a crashed claim expire "through the existing stale-claim path". None of the three existed in either repo; `claimed_at` was written by nothing. Rule: before an issue says "existing X", grep for X and name the file; if it is missing, the issue says to build it. (2) F-018 happened again: a regex written as escapes in a heredoc landed as raw dash characters. The grep from F-018 caught it before any test ran. Rule stands: grep for raw U+2013 and U+2014 after every heredoc.
