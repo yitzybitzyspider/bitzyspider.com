@@ -123,3 +123,11 @@ F-033 The prototype placed overflow figures by offsetting from the zone's own sp
 ## 2026-11-29 12:45  (author: Claude Code on Opus 5.5, refs: #141, D-079)
 
 F-034 After a failed first load the ink page never tried again. The minute poll and the Realtime channel are set up only once a load succeeds, so a page opened with the network down stayed on "Could not load HQ" until Yitzy pressed Try again. #140's suite checked that a failed load says so and shows no sample data, but stopped there. The chain test caught it by moving the clock past the next poll. Rule: a test of a failed load keeps the clock running past the next poll and asserts the page recovers on its own, not only that it showed the error.
+
+## 2026-11-29 14:10  (author: Claude Code on Opus 5.5, refs: #141, D-080)
+
+F-035 The first chain test (PR #143) drove a copy of the page's flow, and the copy already differed from the page in a way no check saw: it held the open card as the number id, while the page holds the card's text key. Behavior happened to match because `map.find` compares as text, but the copy's passing said nothing about the page. Moving the flow into `flow.js` and driving that file turned the difference up at once. Rule: a test drives the file the page runs; a copy of page logic in a test is not evidence about the page, however closely it is pinned by pattern checks.
+
+## 2026-11-29 14:10  (author: Claude Code on Opus 5.5, refs: #141, D-080)
+
+F-036 Breaking `flow.js` so the card is taken off the table before its exit is drawn first passed the chain test: the recorder logged that the leave hook ran, not what the table held when it ran. Recording the count at that moment caught it. Rule: a recording fake records the state each hook sees when it is called, not only that the call happened and in what order.

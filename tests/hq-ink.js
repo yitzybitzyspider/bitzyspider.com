@@ -8,7 +8,7 @@ const S = require("./lib/schema.js").load(path.join(repo, "supabase", "migration
 let failed = 0;
 const ok = (name, cond, extra) => { console.log((cond ? "pass " : "FAIL ") + name + (cond || extra === undefined ? "" : "  -> " + JSON.stringify(extra))); if (!cond) failed++; };
 const read = f => fs.readFileSync(path.join(dir, f), "utf8");
-const html = read("index.html"), app = read("app.js"), mapJs = read("map.js"), storeJs = read("store.js");
+const html = read("index.html"), app = read("app.js"), mapJs = read("map.js"), storeJs = read("store.js"), flowJs = read("flow.js");
 const row = (name, extra) => Object.assign({ name, title: name + " title", kind: "collector", state: "ok", on_demand: false }, extra || {});
 const shuffle = (a, seed) => { a = a.slice(); let s = seed; for (let i = a.length - 1; i > 0; i--) { s = (s * 9301 + 49297) % 233280; const j = Math.floor(s / 233280 * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -215,7 +215,7 @@ ok("decide: P0003 means the card was already handled", handled.handled === true 
 sb = fakeSb(); dec = ST.Decider(ST.Store(sb, clock));
 const e1 = await dec.decide({ id: 54 }, "back", "  "), e2 = await dec.decide({ id: 55, kind: "batch", batch: true }, "approve"), e3 = await dec.decide({ id: 56 }, "approve");
 ok("decide: an empty note and a batch approve make no call; a bare card's approve still calls hq_swipe", e1.line === "Write a note first" && e2.line === "Choose rows on the deck" && e3.ok && rpcs(sb).length === 1 && rpcs(sb)[0].rpc === "hq_swipe", rpcs(sb));
-ok("decide: the page waits for the answer before the card leaves (not optimistic)", /const res=await DEC\.decide\(card,verb,note\);\s*if\(!res\.ok\)/.test(app) && app.indexOf("d.cards.splice(i,1)") > app.indexOf("await DEC.decide("));
+ok("decide: the page waits for the answer before the card leaves (not optimistic)", /var res = await s\.dec\.decide\(card, verb, note\);\s*if \(!res\.ok\)/.test(flowJs) && flowJs.indexOf("d.cards.splice(i, 1)") > flowJs.indexOf("await s.dec.decide("));
 
 // ---------------- next card (choice 10) ----------------
 const mk = (deck, n, from) => { const out = []; for (let i = 0; i < n; i++) out.push({ id: from + i, deck, key: String(from + i) }); return out; };
@@ -241,9 +241,9 @@ ok("refresh: an open card is kept in place; a vanished open card is reported; ne
   gone.vanished === true && M.count(gone.decks) === 3 && moved.decks[0].cards[1].id === 2 && M.count(moved.decks) === 4,
   { kept: kept.decks.map(d => d.cards.map(c => c.id)), gone: gone.vanished, moved: moved.decks.map(d => d.cards.map(c => c.id)) });
 const was = M.find(prev, "2"), nextAfterGone = M.nextCard(gone.decks, was.di, was.i);
-ok("refresh: the open card disappears in a refresh: the sheet closes with the line and the next card opens", nextAfterGone === 3 && /if\(res\.vanished\)\{closeCard\(\);notice\('That card was already handled'\)\}/.test(app) && /res\.vanished&&was\)\{const next=M\.nextCard/.test(app));
+ok("refresh: the open card disappears in a refresh: the sheet closes with the line and the next card opens", nextAfterGone === 3 && /if \(res\.vanished\) \{ close\(\); notice\(HANDLED\); \}/.test(flowJs) && /res\.vanished && was\) \{ var next = M\.nextCard/.test(flowJs));
 ok("refresh: nothing open, nothing reported", M.merge(prev, [], null).vanished === false && M.merge([], [C(1, "startup")], "1").vanished === false);
-ok("refresh: a refresh waits while a decision is on its way", /if\(settling\|\|busy\)\{pending=true;return\}/.test(app));
+ok("refresh: a refresh waits while a decision is on its way", /if \(s\.settling \|\| paused\(\)\) \{ s\.pending = true; return; \}/.test(flowJs));
 
 // ---------------- gate (choice 4) and demo (choice 19) ----------------
 const envOf = (client, extra) => { const seen = { go: null, fail: null, ready: null }; return { seen, env: Object.assign({ client, local: false, search: "", demo: DEMO.api(),
@@ -283,12 +283,12 @@ ok("scale: no agents and no cards: nothing to draw, the cleared line, nothing th
 
 // ---------------- the page and the database agree ----------------
 const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
-ok("wiring: every script the page loads exists", scripts.length === 7 && scripts.every(f => fs.existsSync(path.join(dir, f))), scripts);
-ok("wiring: helpers load before the logic, the logic before the page", ["../vendor/supabase-2.45.4.js", "../config.js", "../agents.js", "map.js", "store.js", "demo.js", "app.js"].join() === scripts.join());
+ok("wiring: every script the page loads exists", scripts.length === 8 && scripts.every(f => fs.existsSync(path.join(dir, f))), scripts);
+ok("wiring: helpers load before the logic, the logic before the page", ["../vendor/supabase-2.45.4.js", "../config.js", "../agents.js", "map.js", "store.js", "flow.js", "demo.js", "app.js"].join() === scripts.join());
 ok("wiring: every asset the page names exists", [...(html + app).matchAll(/assets\/([\w./-]+?\.webp)/g)].map(m => m[1]).every(f => fs.existsSync(path.join(dir, "assets", f))));
 ok("wiring: the page stays out of search engines", /<meta name="robots" content="noindex, nofollow">/.test(html));
 ok("wiring: no analytics tag on the page (D-077 (9))", !/clarity/i.test(html + app + storeJs + mapJs));
-ok("wiring: all database calls live in store.js", !/\.rpc\(|\.from\(|\.channel\(/.test(app.replace(/Array\.from\(/g, "")) && !/\.rpc\(|\.from\("/.test(mapJs) && !/document\.|window\./.test(mapJs + storeJs));
+ok("wiring: all database calls live in store.js; map.js, store.js and flow.js touch no DOM, timer or real clock", !/\.rpc\(|\.from\(|\.channel\(/.test(app.replace(/Array\.from\(/g, "")) && !/\.rpc\(|\.from\("/.test(mapJs + flowJs) && !/document\.|window\.|setTimeout|setInterval|Date\.now/.test(mapJs + storeJs + flowJs.replace(/function \(\) \{ return Date\.now\(\); \}/, "")));
 const calls = [...storeJs.matchAll(/sb\.rpc\("(\w+)"(?:,\s*\{([^}]*)\})?\)/g)].map(m => ({ name: m[1], keys: (m[2] || "").split(",").map(x => x.split(":")[0].trim()).filter(Boolean) }));
 ok("wiring: the page calls hq_is_owner, hq_swipe and hq_revise, nothing else (no dismiss, no undo)", [...new Set(calls.map(r => r.name))].sort().join() === "hq_is_owner,hq_revise,hq_swipe" && !/hq_unswipe|"left"/.test(storeJs + app), calls.map(r => r.name));
 calls.forEach(r => {
@@ -304,7 +304,7 @@ froms.forEach(f => { const known = S.tables[f.t] || (S.views.includes(f.t) ? [] 
 ok("wiring: the page writes nothing except through those functions", !/\.(insert|update|upsert|delete)\(/.test((storeJs + app).replace(/cardEls\.delete\(/g, "")));
 ok("wiring: sign-in is left to /hq/: this page never starts an OAuth flow", !/signInWith/.test(storeJs + app) && /go:url=>location\.replace\(url\)/.test(app));
 ok("wiring: the database's buckets and kinds are all handled", S.checks["cards.bucket"].every(b => M.deckOf(b)) && S.checks["cards.kind"].every(k => M.face({ kind: k }).title));
-ok("wiring: no em or en dashes in what Yitzy reads", !/[–—]/.test(html + app + mapJs + storeJs + read("demo.js")));
+ok("wiring: no em or en dashes in what Yitzy reads", !/[–—]/.test(html + app + mapJs + storeJs + flowJs + read("demo.js")));
 
 console.log(failed ? failed + " FAILED" : "all pass");
 process.exit(failed ? 1 : 0);
