@@ -44,3 +44,7 @@ When Yitzy sends a card back, its status is `revising` and a `revisions` row hol
 ## Rule 5: executors
 
 An executor sends exactly `payload.draft` from the action row (which already includes any edit Yitzy made on the card) and honors `payload.veto` for batch cards. It never re-reads the card for content.
+
+## Rule 6: command results (#129)
+
+A command typed in an open stack is an `actions` row of type `command` with no card (`card_id` null) and payload `{ text, stack, card_ids }`. The command executor answers with one card: key `command:<action id>`, source `command`, kind `fyi` (or `approve` when it carries a proposed send), and `raw.stack` set to the stack it was typed in. `stackOf` puts any card with a valid `raw.stack` (not `all`) in that stack before every other rule. A command may archive cards inside HQ, draft, or rerun a collector; it never sends, posts, pays or deletes outside HQ without Yitzy approving the result card.

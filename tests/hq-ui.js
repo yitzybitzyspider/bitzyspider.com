@@ -35,7 +35,9 @@ function boot(opts) {
     cleared: async () => 0, sources: async () => [],
     swipe: async (id, dir, until, veto, edit) => { calls.push({ op: "swipe", id, dir, until, veto, edit }); if (opts.failWrites) throw new Error("offline"); cards.find(c => c.id === id)._gone = true; },
     revise: async (id, note) => { calls.push({ op: "revise", id, note }); if (opts.failWrites) throw new Error("offline"); cards.find(c => c.id === id)._gone = true; },
-    unswipe: async id => { calls.push({ op: "undo", id }); cards.find(c => c.id === id)._gone = false; }
+    unswipe: async id => { calls.push({ op: "undo", id }); cards.find(c => c.id === id)._gone = false; },
+    commands: async () => (opts.pending || []).slice(),
+    command: async payload => { calls.push({ op: "command", payload }); await tick(); if (opts.failWrites) throw new Error("Failed to fetch"); return { id: 70 + calls.length, status: "pending", payload }; }
   };
   const loc = { _h: opts.hash === undefined ? "#stack=all" : opts.hash, sets: 0 };
   Object.defineProperty(loc, "hash", { get() { return this._h; }, set(v) { this.sets++; this._h = v ? (v[0] === "#" ? v : "#" + v) : ""; } });
@@ -250,6 +252,52 @@ async function go(u, fn) { fn(); await tick(); await tick(); }
     ok("All is the whole mixed deck", u.$("[data-open-name]").textContent === "All" && u.$("[data-open-count]").textContent === "5 cards" && u.top().dataset.id === "1");
     u = boot({ hash: "", cards: [] }); await u.deck.load();
     ok("empty deck: all tiles grey and All says Nothing waiting", u.host.querySelectorAll(".tile").every(t => t.disabled) && u.tile("all").querySelector(".a").textContent === "Nothing waiting" && u.$("[data-empty]").hidden);
+  }
+
+  // ----- command box (#129) -----
+  {
+    const enter = u => u.$("[data-cmd-text]").fire("keydown", { key: "Enter" });
+    const type = (u, t) => { const b = u.$("[data-cmd-text]"); b.value = t; b.fire("input"); };
+    u = boot({ hash: "" }); await u.deck.load();
+    ok("no command box on the grid", u.$("[data-cmd]").hidden);
+    u = boot({ hash: "#stack=all" }); await u.deck.load();
+    ok("no command box in All", u.$("[data-cmd]").hidden);
+    u = boot({ hash: "#stack=community" }); await u.deck.load();
+    ok("command box sits in an open stack", !u.$("[data-cmd]").hidden && u.$("[data-cmd-send]").disabled);
+    type(u, "archive the newsletters");
+    await go(u, () => enter(u));
+    const cmds = u.calls.filter(c => c.op === "command");
+    ok("command box submits one row", cmds.length === 1 && JSON.stringify(cmds[0].payload) === '{"text":"archive the newsletters","stack":"community","card_ids":[2]}', u.calls);
+    ok("a sent command clears the box and shows working", u.$("[data-cmd-text]").value === "" && u.$("[data-cmd-list]").textContent.includes("archive the newsletters") && u.$("[data-cmd-list]").textContent.includes("working"));
+    type(u, "   ");
+    await go(u, () => enter(u)); await go(u, () => u.$("[data-cmd]").fire("submit"));
+    ok("empty input no-op", u.calls.filter(c => c.op === "command").length === 1 && u.$("[data-cmd-send]").disabled);
+    type(u, "rerun beeper");
+    await go(u, () => { enter(u); enter(u); u.$("[data-cmd-send]").fire("click"); });
+    ok("double submit one row", u.calls.filter(c => c.op === "command").length === 2);
+    ok("Shift+Enter is a new line, not a send", (() => { type(u, "a"); const e = u.$("[data-cmd-text]"); const before = u.calls.length; e.fire("keydown", { key: "Enter", shiftKey: true }); return u.calls.length === before; })());
+    ok("typing in the box never swipes", (() => { const before = u.calls.length; u.key("ArrowLeft", u.$("[data-cmd-text]")); return u.calls.length === before; })());
+
+    u = boot({ hash: "#stack=email", failWrites: true }); await u.deck.load();
+    type(u, "draft the Monday update from these");
+    await go(u, () => enter(u)); await tick();
+    ok("offline keeps text", u.$("[data-cmd-text]").value === "draft the Monday update from these" && !u.$("[data-cmd-err]").hidden && /Not sent/.test(u.$("[data-cmd-err]").textContent) && !u.$("[data-cmd-list]").textContent.includes("working"));
+
+    u = boot({ hash: "#stack=email" }); await u.deck.load();
+    type(u, "x".repeat(801));
+    ok("counter shows past 800", !u.$("[data-cmd-count]").hidden && u.$("[data-cmd-count]").textContent === "801 / 1000");
+    type(u, "x".repeat(1001));
+    await go(u, () => enter(u)); await go(u, () => u.$("[data-cmd]").fire("submit"));
+    ok("length limit", u.calls.filter(c => c.op === "command").length === 0 && u.$("[data-cmd-send]").disabled && u.$("[data-cmd-count]").classList.contains("over") && u.$("[data-cmd-text]").value.length === 1001);
+
+    // A pending command from before the reload shows working; once the executor answers, the chip goes and the card is in the stack.
+    const pending = [{ id: 5, status: "claimed", payload: { text: "summarise these", stack: "email" } }];
+    u = boot({ hash: "#stack=email", pending, cards: [{ id: 1, kind: "approve", source: "gmail", bucket: "startup", title: "M" }] }); await u.deck.load();
+    ok("a pending command shows working after a reload", u.$("[data-cmd-list]").textContent.includes("summarise these") && u.$("[data-cmd-list]").textContent.includes("working"));
+    pending.length = 0;
+    u.setCards([{ id: 1, kind: "approve", source: "gmail", bucket: "startup", title: "M" }, { id: 9, kind: "fyi", source: "command", bucket: "other", title: "Summary", raw: { stack: "email" } }]);
+    u.winFire("hq-refresh"); await tick(); await tick();
+    ok("on result the chip goes and the result card is in the same stack", u.$("[data-cmd-list]").textContent === "" && u.host.querySelectorAll(".card").length === 2 && u.$("[data-open-count]").textContent === "2 cards");
   }
 
   console.log(failed ? failed + " failed" : "all pass");

@@ -13,6 +13,7 @@
     var stack = q("[data-stack]"), empty = q("[data-empty]"), actions = q("[data-actions]"), toast = q("[data-toast]"),
         cleared = q("[data-cleared]"), stale = q("[data-stale]"), sheet = q("[data-sheet]"), noteBox = q("[data-note]"), approveBtn = q('[data-dir="right"]'),
         grid = q("[data-grid]"), openbar = q("[data-openbar]"), emptyBack = q("[data-empty-back]"), loc = root.location || { hash: "" },
+        cmd = q("[data-cmd]"), cmdText = q("[data-cmd-text]"), cmdList = q("[data-cmd-list]"), cmdErr = q("[data-cmd-err]"), cmdCount = q("[data-cmd-count]"), cmdSend = q("[data-cmd-send]"),
         open = null,          // null: the stack grid; otherwise a stack id ("all" is the mixed deck)
         ui = {}, toastTimer = null, dragging = false,
         reduce = root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -20,7 +21,7 @@
     function uiOf(id) { return ui[id] || (ui[id] = { expanded: false, veto: {}, editing: false, edits: {} }); }
     function vetoList(card) { var v = uiOf(card.id).veto; return D.batchRows(card).filter(function (r) { return v[r.id]; }).map(function (r) { return r.id; }); }
     function topNode() { return stack.querySelector(".card:last-child"); }
-    function interacting() { return dragging || sheet.open || Object.keys(deck.busy).length > 0 || (top() && uiOf(top().id).editing); }
+    function interacting() { return deck.sending || dragging || sheet.open || Object.keys(deck.busy).length > 0 || (top() && uiOf(top().id).editing); }
 
     function draftEl(card, st) {
       var fields = D.draftFields(card);
@@ -173,6 +174,20 @@
       fly(topNode(), "down", function () { deck.revise(note); });
     }
 
+    // The command box (#129): Enter or Send files one command for the open stack. Shift+Enter is a new line.
+    function cmdState() {
+      var c = D.commandCheck(cmdText.value), n = D.commandCounter(cmdText.value);
+      cmdCount.hidden = !n; cmdCount.textContent = n; cmdCount.className = "cmd-count" + (c.reason === "long" ? " over" : "");
+      cmdSend.disabled = !c.ok || deck.sending;
+    }
+    function sendCommand() {
+      if (!D.commandCheck(cmdText.value).ok) return;
+      deck.command(cmdText.value).then(function (r) { if (r.ok) { cmdText.value = ""; cmdState(); } });
+    }
+    cmdText.addEventListener("input", function () { if (deck.state.commandError) { deck.state.commandError = null; cmdErr.hidden = true; } cmdState(); });
+    cmdText.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendCommand(); } });
+    cmd.addEventListener("submit", function (e) { e.preventDefault(); sendCommand(); });
+
     function bindDrag(node, card) {
       var start = null, moved = false;
       node.addEventListener("pointerdown", function (e) {
@@ -221,6 +236,13 @@
       var has = show.length > 0;
       stack.hidden = !has; actions.hidden = !has; empty.hidden = has || s.loading || (!open && !s.error); emptyBack.hidden = !open;
       host.classList.toggle("loading", !!s.loading);
+      cmd.hidden = !(open && deck.canCommand());
+      if (!cmd.hidden) {
+        cmdList.textContent = "";
+        deck.pendingCommands().forEach(function (c) { var li = el("li"); li.appendChild(el("span", null, c.text)); li.appendChild(el("span", "chip", "working")); cmdList.appendChild(li); });
+        cmdErr.hidden = !s.commandError; cmdErr.textContent = s.commandError || "";
+        cmdState();
+      }
       if (has) approveBtn.textContent = D.approveLabel(show[0]);
       stale.hidden = !s.stale;
       if (s.stale) stale.textContent = "Offline. Showing the deck from " + new Date(s.stale).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) + ". Swipes need a connection.";

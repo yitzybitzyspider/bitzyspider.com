@@ -1,6 +1,6 @@
 // Public by design: with only this key every table returns 401. See docs/hq/RUNBOOKS/supabase.md.
 window.HQ_CONFIG = {
-  version: "0.3.0",
+  version: "0.4.0",
   url: "https://rdtvwvylmkxpdbbnsmuu.supabase.co",
   key: "sb_publishable_nGYMYwYdvDnSqsn7rO2nzw_r9ZH8vPY",
   // Web push VAPID public key, public by design (the private half is an edge function secret). D-064.
