@@ -43,6 +43,18 @@
       return box;
     }
 
+    // When the card first appeared and when it last changed, so an old alert never passes for a new one.
+    function age(iso, now) {
+      var t = Date.parse(iso || ""); if (isNaN(t)) return "";
+      var m = Math.max(0, Math.round((now - t) / 60000));
+      return m < 1 ? "just now" : m < 60 ? m + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago";
+    }
+    function whenLine(card, now) {
+      var made = age(card.created_at, now); if (!made) return "";
+      var ch = card.changed_at && card.changed_at !== card.created_at ? age(card.changed_at, now) : "";
+      return "Created " + made + (ch && ch !== made ? " \u00b7 changed " + ch : "");
+    }
+
     function cardEl(card, isTop) {
       var st = uiOf(card.id), todo = card.kind === "todo";
       var a = el("article", "card" + (st.expanded || st.editing ? " expanded" : "") + (card.kind === "alert" ? " alert" : "") + (todo ? " todo" : ""));
@@ -58,6 +70,7 @@
       else if (card.changed) chips.appendChild(el("span", "chip hot", "Changed"));
       a.appendChild(chips);
       a.appendChild(el("h2", null, card.title));
+      var when = whenLine(card, Date.now()); if (when) a.appendChild(el("p", "when", when));
 
       var scroll = el("div", "scroll");
       if (todo && card.raw && card.raw.todo_reason) {
