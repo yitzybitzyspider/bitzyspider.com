@@ -315,3 +315,11 @@ What changed. bitzy-hq-agents gained `executors/command/`: it claims pending `co
 Verified. `.venv/bin/python -m pytest` in the agents repo: 286 passed, 3 skipped, including every case named in the issue. 13 deliberate breaks (archive outside the list, drafts on foreign threads, the scope to-do, unknown collector names, swallowing a timeout, deleted ids, cost, bucket, refusal text, dashes, the conditional claim, stale claims, archiving non-open cards) each failed a test. The real Gmail draft path was built and called once with a fake token and reached Google (`RefreshError`), so the library wiring is real.
 
 Not verified. No live run against production: there is no compose token yet (Yitzy runs `python -m executors.command auth`), the launchd job is not installed, and no real command has gone through Opus. Agents CI is blocked by billing; pytest ran locally.
+
+## 2026-11-28 #79 Nightly Obsidian export  (author: Claude Code on Opus 5.5, worker session, refs: #79, D-071, F-024)
+
+What changed. bitzy-hq-agents PR 15: new `exporter/` writes `<vault>/HQ/<date>.md` (decisions taken, warden findings, all cards touched that local day) and refreshes `<vault>/HQ/Logs/` with the four logs from public main, inside `hq_heartbeat.run` as `obsidian-export`. Plist `com.yitzy.hq-export` loaded on the Mac at 23:30 through launchd-runner; `HQ_VAULT_DIR` added to the Mac's `.env`; row added to the Ops Registry. Issue #79 body completed with Touches, Settled choices, test cases.
+
+Verified. `pytest -q` locally: 302 passed, 3 skipped, 16 new cases. Two deliberate breaks each failed a test (the second only after F-024's fix). Live: `--date yesterday` twice against the real vault, second run `0 written, 5 unchanged`, diff empty. `launchctl kickstart` of the loaded job: exit 0, `HQ/2026-11-28.md` written.
+
+Not verified. A real 23:30 firing (first one tonight). Agents Actions CI (blocked by billing). How the note reads in Obsidian is for Yitzy's eyes.

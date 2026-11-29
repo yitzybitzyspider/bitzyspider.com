@@ -79,3 +79,7 @@ F-022 Two from the command box migration. (1) The issue asked to widen the `acti
 ## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #129)
 
 F-023 Two from the command executor. (1) #129 says to claim rows "with the existing claim pattern" and to rerun "through the existing rerun path", and to let a crashed claim expire "through the existing stale-claim path". None of the three existed in either repo; `claimed_at` was written by nothing. Rule: before an issue says "existing X", grep for X and name the file; if it is missing, the issue says to build it. (2) F-018 happened again: a regex written as escapes in a heredoc landed as raw dash characters. The grep from F-018 caught it before any test ran. Rule stands: grep for raw U+2013 and U+2014 after every heredoc.
+
+## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #79)
+
+F-024 The deliberate break on #79 showed a blind test: removing the heading escape left the suite green, because the test looked for `#` at the start of a line while bodies are quoted under `> `, and `> # x` is still a heading in Markdown. Rule: a test for "cannot inject structure" must match the structure as the renderer sees it (prefixes included), and it only counts once the break makes it fail.
