@@ -702,6 +702,7 @@ function ready(api,mode,first){
   ST.boot({client,local,search:location.search,demo:window.HQInkDemo&&window.HQInkDemo.api(),
     go:url=>location.replace(url),
     fail:msg=>showState('Could not load HQ: '+msg,true),
+    retry:again=>setTimeout(again,60000),   // a failed first load tries again on the next poll (issue #141)
     ready:(api,mode,first)=>{
       if(mode==='live')client.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.replace('/hq/')});
       ready(api,mode,first);

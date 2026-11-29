@@ -23,6 +23,7 @@ suite "agents view"         node tests/hq-agents.js
 suite "push control"        node tests/hq-push.js
 suite "field view"          node tests/hq-field.js
 suite "ink view"            node tests/hq-ink.js
+suite "ink chain"           node tests/hq-ink-chain.js
 suite "wiring and contract" node tests/hq-wiring.js
 suite "log rules checker"   scripts/hq/test_check_logs.sh
 if command -v deno >/dev/null 2>&1; then

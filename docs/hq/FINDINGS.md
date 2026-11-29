@@ -119,3 +119,7 @@ F-032 Breaking the ink code on purpose, one mutation at a time, caught two holes
 ## 2026-11-29 12:20  (author: Claude Code on Opus 5.5, refs: #140, D-078)
 
 F-033 The prototype placed overflow figures by offsetting from the zone's own spots, which is fine for the 22 sample agents but put the late (stuck) zone's 40th agent inside the card table. Rule: any placement code gets a scale test per state (all late, all failed, all running, all resting, mixed), not only a mixed list.
+
+## 2026-11-29 12:45  (author: Claude Code on Opus 5.5, refs: #141, D-079)
+
+F-034 After a failed first load the ink page never tried again. The minute poll and the Realtime channel are set up only once a load succeeds, so a page opened with the network down stayed on "Could not load HQ" until Yitzy pressed Try again. #140's suite checked that a failed load says so and shows no sample data, but stopped there. The chain test caught it by moving the clock past the next poll. Rule: a test of a failed load keeps the clock running past the next poll and asserts the page recovers on its own, not only that it showed the error.

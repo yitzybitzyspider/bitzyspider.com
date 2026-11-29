@@ -55,19 +55,21 @@
 
   // Sample data only with no database client, or on localhost with ?demo=1 (D-077 (10)).
   function wantsDemo(env) { return !env.client || !!(env.local && /[?&]demo=1(&|$)/.test(env.search || "")); }
-  // env: client, local, search, demo (the sample api), go(url), fail(message), ready(api, mode, first)
-  // A failed live load says so through fail(); it never falls back to sample data.
+  // env: client, local, search, demo (the sample api), clock, go(url), fail(message), ready(api, mode, first), retry(again)
+  // A failed live load says so through fail(); it never falls back to sample data. With retry, the next poll tries
+  // the whole boot again (gate included), so the page loads by itself once the network is back (issue #141).
   async function boot(env) {
     if (wantsDemo(env)) {
       var d = env.demo, first = await Promise.all([d.deck(), d.agents()]);
       return env.ready(d, "demo", { deck: first[0], agents: first[1] });
     }
+    function failed(message) { env.fail(message); if (env.retry) env.retry(function () { return boot(env); }); }
     var g;
-    try { g = await gate(env.client); } catch (e) { return env.fail((e && e.message) || String(e)); }
+    try { g = await gate(env.client); } catch (e) { return failed((e && e.message) || String(e)); }
     if (g.redirect) return env.go(g.redirect);
-    if (g.error) return env.fail(g.error);
+    if (g.error) return failed(g.error);
     var api = Store(env.client, env.clock), r;
-    try { r = await Promise.all([api.deck(), api.agents()]); } catch (e) { return env.fail((e && e.message) || String(e)); }
+    try { r = await Promise.all([api.deck(), api.agents()]); } catch (e) { return failed((e && e.message) || String(e)); }
     return env.ready(api, "live", { deck: r[0], agents: r[1] });
   }
 
