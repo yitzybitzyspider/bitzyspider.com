@@ -1,10 +1,37 @@
 /* HQ ink view (D-078, issue #140). The drawing code below is the prototype's, unchanged. The data comes from
    today_deck and agent_status through store.js, and is shaped by map.js. Card and agent text only ever reaches
    the page as text (textContent), never as HTML. */
-const M=window.HQInkMap,ST=window.HQInkStore;
-let AGENTS=[],DECKS=M.group([]),API=null,MODE='',DEC=null,settling=false,pending=false;
+const M=window.HQInkMap;
+/* What the page does with the data lives in flow.js (issue #141, D-080): the decks, the agents, the open card,
+   deciding, refreshing, what opens next, booting with a retry. This file draws it: the hooks below are the only
+   way the flow touches the page. */
+const F=window.HQInkFlow.Flow({
+  now:()=>Date.now(),
+  timer:{set:(f,ms)=>setTimeout(f,ms),clear:t=>clearTimeout(t),every:(f,ms)=>setInterval(f,ms)},
+  paused:()=>busy,hidden:()=>document.hidden,
+  view:{
+    cast:()=>{FIGS=S.figs;hotId=null;buildHots();
+      if(who&&VIEWS.person.classList.contains('on')){const f0=FIGS.find(f=>f.id===who.id);if(f0&&pf&&pf.pose!==f0.pose)pf={...f0,x:0,y:0,s:1,a:f0.a<.6?.5:1,st:{},el:null}}},
+    field:()=>refreshField(),
+    person:()=>{if(who&&VIEWS.person.classList.contains('on')){const a=agentOf(who.id);if(a){who=a;fillPerson(a)}}},
+    table:()=>{if(VIEWS.table.classList.contains('on'))layoutTable(false)},
+    layout:()=>layoutTable(false),
+    show:card=>drawOpen(card),
+    close:id=>drawClose(id),
+    line:t=>{$('#sheet .err').textContent=t||''},
+    notice:t=>notice(t),
+    busy:on=>$('#sheet').classList.toggle('busy',on),
+    refused:verb=>{if(verb==='back')setTimeout(()=>$('.note input').focus(),30)},
+    leave:(card,verb)=>leave(card,verb),
+    left:card=>{const el=cardEls.get(card.key);cardEls.delete(card.key);hist[hist.length-1].open=null;setTimeout(()=>{if(el)el.remove()},1000)},
+    settle:async next=>{const sheet=$('#sheet');if(next!=null)sheet.classList.add('swap');await wait(next!=null?340:520);layoutTable(false);refreshField();if(next!=null)await wait(120)},
+    empty:()=>{$('#table').classList.remove('open');$('#sheet').classList.remove('noting','busy')},
+    stale:on=>$('#stale').classList.toggle('on',on),
+    ready:mode=>{$('#state').classList.remove('on');$('#demo').classList.toggle('on',mode==='demo')}
+  }});
+const S=F.s;
 const PORTRAITS=M.PORTRAITS;
-const allCards=()=>DECKS.reduce((a,d)=>a.concat(d.cards),[]);
+const allCards=()=>F.allCards();
 /* ===================== small helpers ===================== */
 const $ = (s,el=document)=>el.querySelector(s);
 const $$ = (s,el=document)=>[...el.querySelectorAll(s)];
@@ -14,7 +41,7 @@ const mix=(a,b,t)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t)];
 const sm=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
 const rnd=seed=>{let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}};
 const hash=(a,b)=>{let h=Math.imul(a*374761393+b*668265263|0,1274126177);h^=h>>>13;h=Math.imul(h,1274126177);return((h^(h>>>16))>>>0)/4294967296};
-const agentOf=id=>AGENTS.find(a=>a.id===id);
+const agentOf=id=>S.agents.find(a=>a.id===id);
 const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches||new URLSearchParams(location.search).has('still');
 if(reduced)document.documentElement.classList.add('still');
 const INK='40,34,28';
@@ -362,7 +389,7 @@ function drawStacks(){
   const c=cv.getContext('2d'),r=cv._r;c.setTransform(r,0,0,r,0,-640*r);c.clearRect(0,640,560,260);
   const A=[36,-8.5],B=[16.5,9.5],quad=(x,y)=>{c.beginPath();c.moveTo(x-A[0]-B[0],y-A[1]-B[1]);c.lineTo(x+A[0]-B[0],y+A[1]-B[1]);c.lineTo(x+A[0]+B[0],y+A[1]+B[1]);c.lineTo(x-A[0]+B[0],y-A[1]+B[1]);c.closePath()};
   const shadow=(x,y)=>{c.save();c.translate(x+6,y+5);c.scale(1,.34);const g=c.createRadialGradient(0,0,6,0,0,60);g.addColorStop(0,inkA(.26));g.addColorStop(1,inkA(0));c.fillStyle=g;c.fillRect(-60,-60,120,120);c.restore()};
-  const order=DECKS.map((d,i)=>[i,d.cards.length]).filter(q=>q[1]&&STK[q[0]]).sort((p,q)=>STK[p[0]][1]-STK[q[0]][1]);
+  const order=S.decks.map((d,i)=>[i,d.cards.length]).filter(q=>q[1]&&STK[q[0]]).sort((p,q)=>STK[p[0]][1]-STK[q[0]][1]);
   for(const [i,n] of order){const [x,y]=STK[i],h=M.fieldStack(n).h;shadow(x,y); // one layer per card; a tall pile gets thinner layers
     for(let k=0;k<n;k++){quad(x,y-k*h);c.fillStyle=k%2?'#e6dcc6':'#ece3cf';c.fill();c.strokeStyle=inkA(.34);c.lineWidth=.5;c.stroke()}
     const yy=y-(n-1)*h,w=deckImg.naturalWidth,hh=deckImg.naturalHeight;
@@ -397,7 +424,7 @@ function buildHots(){
   tb.onclick=()=>{off();go({view:'table',from:TABLE_AT})};
   box.append(tb,tt);
 }
-function waiting(){return DECKS.reduce((n,d)=>n+d.cards.length,0)}
+function waiting(){return F.waiting()}
 function refreshField(){
   const n=waiting();
   $('#tabletag').innerHTML='The table<small>'+(n?n+(n===1?' card waits':' cards wait')+' for you':'nothing waits')+'</small>';
@@ -407,7 +434,7 @@ function refreshField(){
 
 /* ===================== the table ===================== */
 const COLX=[246,622,998,1374],DECKY=10,ROWY=[176,411,646];
-const cardEls=new Map();let openCard=null;
+const cardEls=new Map();
 const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 function makeCard(card,seed){
   const el=document.createElement('button');el.className='card undealt';el.dataset.id=card.key;
@@ -417,13 +444,13 @@ function makeCard(card,seed){
   el.append(im,mk('div','ttl',card.title),mk('p','txt',card.text),mk('span','num',String(card.days)),st);
   el.title=card.head;
   el.setAttribute('aria-label',card.title+'. '+card.head+'. Waiting '+card.days+(card.days===1?' day.':' days.'));
-  el.onclick=()=>{if(!openCard)showCard(card.key)};
+  el.onclick=()=>{if(!S.open)showCard(card.key)};
   return el;
 }
 const seedOf=key=>{let h=7;for(const ch of String(key))h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;return h%100000};
 function buildTable(){
   const box=$('#decks');box.innerHTML='';cardEls.clear();
-  DECKS.forEach((d,ci)=>{
+  S.decks.forEach((d,ci)=>{
     const dk=document.createElement('div');dk.className='deck';dk.id='deck-'+d.id;dk.style.cssText=`left:${COLX[ci]-122}px;top:${DECKY}px`;
     const nm=document.createElement('div');nm.className='dname';nm.id='dname-'+d.id;nm.style.cssText=`left:${COLX[ci]+138}px;top:${DECKY+92}px`;
     box.append(dk,nm);
@@ -432,7 +459,7 @@ function buildTable(){
 }
 function layoutTable(fresh){
   const box=$('#decks');let urgent=null;const shown=new Set();
-  DECKS.forEach((d,ci)=>{
+  S.decks.forEach((d,ci)=>{
     // the stack shows exactly the cards still face down: one layer for each
     const t=M.tableStack(d.cards.length),rest=t.layers,dk=$('#deck-'+d.id),h=t.h;
     dk.classList.toggle('empty',rest===0);
@@ -445,7 +472,7 @@ function layoutTable(fresh){
       if(!el){el=makeCard(card,seedOf(card.key));cardEls.set(card.key,el);box.append(el);
         el.style.left=(COLX[ci]-126)+'px';el.style.top=ROWY[ri]+'px';el.style.setProperty('--from',(DECKY-ROWY[ri]-40)+'px');
         const delay=fresh?520+ci*110+ri*190:240;setTimeout(()=>el.classList.remove('undealt'),delay);
-      }else if(card.key!==openCard){el.style.left=(COLX[ci]-126)+'px';el.style.top=ROWY[ri]+'px'}
+      }else if(card.key!==S.open){el.style.left=(COLX[ci]-126)+'px';el.style.top=ROWY[ri]+'px'}
       if(!urgent||card.days>urgent.days)urgent=card;
     });
   });
@@ -456,15 +483,17 @@ function layoutTable(fresh){
   if(urgent&&cardEls.get(urgent.key)){const m=new Image();m.src='assets/seal.webp';m.className='mark';m.alt='Waited longest';cardEls.get(urgent.key).append(m)}
   $('#cleared').classList.toggle('on',waiting()===0);
 }
-function bringUp(id){const hit=M.find(DECKS,id);if(hit&&hit.i>2){hit.d.cards.splice(hit.i,1);hit.d.cards.unshift(hit.card)}}
-function setLine(t){$('#sheet .err').textContent=t||''}
+function bringUp(id){const hit=M.find(S.decks,id);if(hit&&hit.i>2){hit.d.cards.splice(hit.i,1);hit.d.cards.unshift(hit.card)}}
+function setLine(t){F.setLine(t)}
 let noticeT=0;
 function notice(t){const n=$('#notice');n.textContent=t;n.classList.add('on');clearTimeout(noticeT);noticeT=setTimeout(()=>n.classList.remove('on'),4200)}
-function showCard(id){
-  const hit=M.find(DECKS,id);if(!hit||hit.i>2)return;const {card}=hit,el=cardEls.get(card.key);if(!el)return;
-  const by=M.preparedBy(card.source,AGENTS);
-  openCard=card.key;hist[hist.length-1].open=card.key;
-  const sheet=$('#sheet');sheet.classList.remove('noting','busy','swap');setLine('');
+function showCard(id){return F.show(id)}
+// Draw the open card. False when the card is not on the table, so the flow does not count it as open.
+function drawOpen(card){
+  const el=cardEls.get(card.key);if(!el)return false;
+  const by=M.preparedBy(card.source,S.agents);
+  hist[hist.length-1].open=card.key;
+  const sheet=$('#sheet');sheet.classList.remove('noting','busy','swap');
   const bx=$('.by',sheet);bx.textContent='Prepared by ';
   if(by.id){const b=mk('button',null,by.name);b.dataset.agent=by.id;bx.append(b)}else bx.append(document.createTextNode(by.name));
   bx.append(document.createTextNode(' · waiting '+card.days+(card.days===1?' day':' days')));
@@ -478,23 +507,15 @@ function showCard(id){
   el.classList.add('open');$('#table').classList.add('open');
   $('.stamp',el).classList.remove('down');
 }
-function closeCard(){
-  if(!openCard)return;const el=cardEls.get(openCard);if(el){el.classList.remove('open','hit');el.style.transform=''}
-  openCard=null;if(hist.length)hist[hist.length-1].open=null;$('#table').classList.remove('open');$('#sheet').classList.remove('noting','busy');setLine('');
+function closeCard(){F.close()}
+function drawClose(id){
+  const el=cardEls.get(id);if(el){el.classList.remove('open','hit');el.style.transform=''}
+  if(hist.length)hist[hist.length-1].open=null;$('#table').classList.remove('open');$('#sheet').classList.remove('noting','busy');
 }
-// Nothing is optimistic: the card leaves the table only after the database says yes (D-078).
-async function decide(verb,note){
-  const hit=M.find(DECKS,openCard);if(!hit||!DEC||DEC.busy()||settling)return;
-  const {card}=hit,el=cardEls.get(card.key),sheet=$('#sheet');
-  setLine('');sheet.classList.add('busy');settling=true;
-  const res=await DEC.decide(card,verb,note);
-  if(!res.ok){
-    settling=false;sheet.classList.remove('busy');
-    if(res.handled){await handledElsewhere(res.line);return}
-    setLine(res.line);if(verb==='back')setTimeout(()=>$('.note input').focus(),30);
-    flush();return;
-  }
-  const now=M.find(DECKS,card.key)||hit,{d,i}=now,di=DECKS.indexOf(d);
+// Deciding lives in flow.js; the card's way off the table is drawn here.
+function decide(verb,note){return F.decide(verb,note)}
+async function leave(card,verb){
+  const el=cardEls.get(card.key);if(!el)return;
   if(verb==='approve'){
     $('.stamp',el).classList.add('down');await wait(170);el.classList.add('hit');await wait(950);
     el.style.transform+=' translateY(-34px)';el.classList.add('gone');
@@ -503,25 +524,6 @@ async function decide(verb,note){
   }else{
     el.style.transform=`translateY(${DECKY-parseFloat(el.style.top)}px) scale(.9)`;el.classList.add('gone');
   }
-  d.cards.splice(i,1);cardEls.delete(card.key);
-  openCard=null;hist[hist.length-1].open=null;
-  setTimeout(()=>el.remove(),1000);
-  const next=M.nextCard(DECKS,di,i);
-  if(next!=null)sheet.classList.add('swap');
-  await wait(next!=null?340:520);
-  layoutTable(false);refreshField();
-  if(next!=null){await wait(120);showCard(next)}
-  else{$('#table').classList.remove('open');sheet.classList.remove('noting','busy')}
-  settling=false;pending=true;flush();
-}
-// Another device decided this card first: put it down, say so, read again, and open the next one.
-async function handledElsewhere(line){
-  const was=M.find(DECKS,openCard);closeCard();notice(line||'That card was already handled');
-  if(was)was.d.cards.splice(was.i,1);
-  await refresh();
-  layoutTable(false);
-  const next=was?M.nextCard(DECKS,was.di,was.i):null;
-  if(next!=null)setTimeout(()=>showCard(next),500);
 }
 $('#sheet').addEventListener('click',e=>{
   const a=e.target.closest('[data-agent]');if(a){go({view:'person',id:a.dataset.agent});return}
@@ -530,7 +532,7 @@ $('#sheet').addEventListener('click',e=>{
   else decide(b.dataset.do);
 });
 $('#sheet .note').addEventListener('submit',e=>{e.preventDefault();decide('back',$('.note input').value)});
-$('#shade').onclick=()=>{if(!settling)closeCard()};
+$('#shade').onclick=()=>{if(!S.settling)closeCard()};
 
 /* ===================== one person ===================== */
 let who=null,PW=newWorld(),pf=null;
@@ -549,7 +551,7 @@ function fillPerson(a){
   const P=$('#person'),L=M.lines(a.row,Date.now());
   $('.plate span',P).textContent=a.name;$('.role',P).textContent=a.role;
   $('.l1 p',P).textContent=L.now;$('.l2 p',P).textContent=L.next;$('.l3 p',P).textContent=L.last;
-  const nd=M.needsYou(a,allCards(),AGENTS);
+  const nd=M.needsYou(a,allCards(),S.agents);
   P.classList.toggle('needs',nd.on);P.classList.toggle('watch',a.state==='watch');
   $('.seal small',P).textContent=nd.card?'one card waits for your seal':nd.on?'this one needs a look':'';
   $('.seal',P).onclick=()=>{if(nd.card)go({view:'table',open:nd.card.key})};
@@ -568,7 +570,7 @@ function buildPerson(id){
   im.src='assets/people/'+pt[0]+'.webp';im.style.cssText=`left:${pt[1]}px;top:${pt[2]}px;width:${pt[3]}px;height:${pt[4]}px`;
   $('.dots',P).textContent='';$('.dots',P).append(mk('em',null,'reading the record'));
   const seq=++runsSeq;
-  API.runs(a.id).then(r=>{if(seq===runsSeq&&who&&who.id===a.id)drawDots(a,r)}).catch(()=>{if(seq===runsSeq){$('.dots',P).textContent='';$('.dots',P).append(mk('em',null,'the run record could not be read'))}});
+  S.api.runs(a.id).then(r=>{if(seq===runsSeq&&who&&who.id===a.id)drawDots(a,r)}).catch(()=>{if(seq===runsSeq){$('.dots',P).textContent='';$('.dots',P).append(mk('em',null,'the run record could not be read'))}});
   PW=newWorld();const f0=FIGS.find(f=>f.id===id);pf={...f0,x:0,y:0,s:1,a:f0.a<.6?.5:1,st:{},el:null};
   P.classList.remove('arrive');void P.offsetWidth;P.classList.add('arrive');
 }
@@ -620,7 +622,7 @@ async function go(to){
   await swap(to);busy=false;
 }
 async function back(){
-  if(busy)return;if(openCard){closeCard();return}
+  if(busy)return;if(S.open){closeCard();return}
   if(hist.length<2)return;busy=true;hist.pop();const to=hist[hist.length-1];
   if(to.view==='field')origin(lastFrom);
   await swap({...to});busy=false;
@@ -652,43 +654,14 @@ function frame(now){
 addEventListener('resize',fit);
 fit();buildHots();refreshField();requestAnimationFrame(frame);
 
-/* ===================== the data: read, refresh, keep what is open in place ===================== */
-let castSig='';
-function apply(deckRows,agentRows){
-  AGENTS=M.cast(agentRows);
-  const sig=AGENTS.map(a=>a.id+':'+a.motion+':'+a.asleep).join('|');
-  if(sig!==castSig){castSig=sig;FIGS=M.place(AGENTS);hotId=null;buildHots();
-    if(who&&VIEWS.person.classList.contains('on')){const f0=FIGS.find(f=>f.id===who.id);if(f0&&pf&&pf.pose!==f0.pose)pf={...f0,x:0,y:0,s:1,a:f0.a<.6?.5:1,st:{},el:null}}}
-  const was=openCard!=null?M.find(DECKS,openCard):null;
-  const res=M.merge(DECKS,M.cards(deckRows,Date.now()),openCard);
-  DECKS=res.decks;refreshField();
-  if(who&&VIEWS.person.classList.contains('on')){const a=agentOf(who.id);if(a){who=a;fillPerson(a)}}
-  if(res.vanished){closeCard();notice('That card was already handled')}
-  if(VIEWS.table.classList.contains('on'))layoutTable(false);
-  if(res.vanished&&was){const next=M.nextCard(DECKS,was.di,was.i);if(next!=null)setTimeout(()=>showCard(next),600)}
-}
-// A refresh never runs while a decision is on its way or settling; it runs right after.
-async function refresh(){
-  if(!API)return;
-  if(settling||busy){pending=true;return}
-  try{const r=await Promise.all([API.deck(),API.agents()]);if(settling){pending=true;return}apply(r[0],r[1]);$('#stale').classList.remove('on')}
-  catch(e){$('#stale').classList.add('on')}   // keep the last good picture on screen and say so
-}
-function flush(){if(pending&&!settling){pending=false;refresh()}}
-setInterval(()=>{if(busy)return;flush()},1500);
-
+/* ===================== the data: read, refresh and decide live in flow.js ===================== */
 function showState(text,again){
   const s=$('#state');s.textContent='';s.append(mk('p',null,text));
   if(again){const b=mk('button','act s1','Try again');b.append(mk('i'));b.onclick=()=>location.reload();s.append(b)}
   s.classList.add('on');
 }
-function ready(api,mode,first){
-  API=api;MODE=mode;DEC=ST.Decider(api);
-  $('#state').classList.remove('on');$('#demo').classList.toggle('on',mode==='demo');
-  apply(first.deck,first.agents);
-  if(api.live){let t=0;api.live(()=>{clearTimeout(t);t=setTimeout(refresh,1500)})}
-  setInterval(()=>{if(!document.hidden)refresh()},60000);
-  // deep links, mostly for checking: ?motions  ?view=table  ?view=table&open=<card id>  ?view=person&id=<agent name>
+// deep links, mostly for checking: ?motions  ?view=table  ?view=table&open=<card id>  ?view=person&id=<agent name>
+function deepLinks(){
   const q=new URLSearchParams(location.search),v=q.get('view');
   if(q.has('motions'))go({view:'motions'});
   else if(v==='table')go({view:'table',open:q.get('open')||undefined});
@@ -699,12 +672,10 @@ function ready(api,mode,first){
   let client=null;
   if(window.supabase&&window.HQ_CONFIG)client=window.supabase.createClient(window.HQ_CONFIG.url,window.HQ_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
   showState('Walking out to the field.');
-  ST.boot({client,local,search:location.search,demo:window.HQInkDemo&&window.HQInkDemo.api(),
+  // A failed first load says so and tries again on the next poll (flow.js, F-034).
+  F.boot({client,local,search:location.search,demo:window.HQInkDemo&&window.HQInkDemo.api(),
     go:url=>location.replace(url),
     fail:msg=>showState('Could not load HQ: '+msg,true),
-    retry:again=>setTimeout(again,60000),   // a failed first load tries again on the next poll (issue #141)
-    ready:(api,mode,first)=>{
-      if(mode==='live')client.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.replace('/hq/')});
-      ready(api,mode,first);
-    }});
+    onReady:(api,mode)=>{if(mode==='live')client.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.replace('/hq/')})},
+    started:deepLinks});
 })();
