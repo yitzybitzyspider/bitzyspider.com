@@ -107,3 +107,15 @@ F-029 A duplicate name in an agent-written table decides which row wins, so the 
 ## 2026-11-28 23:10  (author: Claude Code on Fable 5.2, refs: D-077)
 
 F-030 Two things bit while building the field view. (a) A Markdown link whose address contains parentheses, such as `[x](javascript:alert(1))`, left a stray `)` in the plain-text summary line because the link pattern stopped at the first closing parenthesis. The hostile-title fixture from `demo.js` caught it. Rule: any plain-text reduction of card Markdown gets the hostile fixtures run through it, not only the HTML renderer. (b) Canva's image generator returns only 200 pixel previews through its connector; the full-size image comes out by wrapping one image in a one-page design and exporting that page. Wrapping several images in one design let the layout step merge and crop them. Rule: one image per design when exporting generated art.
+
+## 2026-11-29 12:20  (author: Claude Code on Opus 5.5, refs: #140, D-078)
+
+F-031 Headless Chrome's one-shot `--screenshot` (with `--virtual-time-budget` or `--timeout`) gave blank or half-loaded pages for the ink view, and Python's `http.server` reset parallel asset requests so the scripts never ran. Neither said so. Rule: check a page through a driver that reports console and network errors (a small Chrome DevTools Protocol script did it), serve it with a server that takes parallel requests, and treat a blank screenshot as a harness failure until the console says otherwise.
+
+## 2026-11-29 12:20  (author: Claude Code on Opus 5.5, refs: #140, D-078)
+
+F-032 Breaking the ink code on purpose, one mutation at a time, caught two holes in its own new suite: the "card text never becomes HTML" check matched `innerHTML =` but not `innerHTML +=`, and a double-click test awaited a promise that never settled, so node exited quietly mid-suite instead of failing. Rule: a deliberate-break run counts a missing final "all pass" line as a failure (as F-011 does for suites), and a static HTML-injection check covers `+=`, `outerHTML` and `insertAdjacentHTML`.
+
+## 2026-11-29 12:20  (author: Claude Code on Opus 5.5, refs: #140, D-078)
+
+F-033 The prototype placed overflow figures by offsetting from the zone's own spots, which is fine for the 22 sample agents but put the late (stuck) zone's 40th agent inside the card table. Rule: any placement code gets a scale test per state (all late, all failed, all running, all resting, mixed), not only a mixed list.

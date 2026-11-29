@@ -1,0 +1,102 @@
+// HQ ink view: every database call the page makes, and nothing else. The client is passed in, so a test can
+// hand it a fake. Reads: today_deck, agent_status, runs. Writes: hq_swipe and hq_revise only (D-078, issue #140).
+(function (root) {
+  "use strict";
+  var M = typeof module !== "undefined" && module.exports ? require("./map.js") : root.HQInkMap;
+  var NOTE_MAX = 4000;   // hq_revise refuses a longer note, so the page cuts it first
+
+  function fail(message, code) { var e = new Error(message); e.code = code; return e; }
+  function must(r) { if (r && r.error) throw fail(r.error.message || String(r.error), r.error.code); return r || {}; }
+  function idOf(card) { return card && typeof card === "object" ? card.id : card; }
+  function isBatch(card) { return !!(card && typeof card === "object" && (card.batch || card.kind === "batch")); }
+  function cleanNote(note) { return String(note == null ? "" : note).trim().slice(0, NOTE_MAX); }
+
+  function Store(sb, clock) {
+    clock = clock || function () { return new Date(); };
+    return {
+      deck: async function () { return must(await sb.from("today_deck").select("*")).data || []; },
+      agents: async function () { return must(await sb.from("agent_status").select("*")).data || []; },
+      runs: async function (name) {
+        return must(await sb.from("runs").select("started_at,finished_at,error,cards_upserted").eq("source", name).order("started_at", { ascending: false }).limit(5)).data || [];
+      },
+      // Approve. A batch card has no approve here: its rows are chosen on the swipe deck (D-077 (8)).
+      approve: async function (card) {
+        if (isBatch(card)) throw fail("Choose rows on the deck", "BATCH");
+        must(await sb.rpc("hq_swipe", { p_card: idOf(card), p_dir: "right", p_snooze_until: null, p_veto: [], p_edit: null }));
+      },
+      // Set aside until 06:00 tomorrow, device time.
+      aside: async function (card) {
+        must(await sb.rpc("hq_swipe", { p_card: idOf(card), p_dir: "up", p_snooze_until: M.asideTime(clock()), p_veto: [], p_edit: null }));
+      },
+      // Send back with a note. No note, no call.
+      revise: async function (card, note) {
+        var n = cleanNote(note);
+        if (!n) throw fail("Write a note first", "EMPTY_NOTE");
+        must(await sb.rpc("hq_revise", { p_card: idOf(card), p_note: n }));
+      },
+      live: function (onEvent) {
+        var ch = sb.channel("hq-ink").on("postgres_changes", { event: "*", schema: "public", table: "runs" }, onEvent)
+          .on("postgres_changes", { event: "*", schema: "public", table: "sources" }, onEvent).subscribe();
+        return function () { sb.removeChannel(ch); };
+      }
+    };
+  }
+
+  // Sign-in stays on /hq/ (D-077 (2)): this page only reads the session /hq/ left and asks hq_is_owner.
+  // Signed out or not the owner: go to /hq/. Nothing else is read first.
+  async function gate(sb) {
+    var got = await sb.auth.getSession();
+    if (got.error) return { error: got.error.message || "Could not read the session." };
+    if (!got.data || !got.data.session) return { redirect: "/hq/" };
+    var own = await sb.rpc("hq_is_owner");
+    if (own.error) return { error: own.error.message || "Could not check who you are." };
+    return own.data === true ? { ok: true } : { redirect: "/hq/" };
+  }
+
+  // Sample data only with no database client, or on localhost with ?demo=1 (D-077 (10)).
+  function wantsDemo(env) { return !env.client || !!(env.local && /[?&]demo=1(&|$)/.test(env.search || "")); }
+  // env: client, local, search, demo (the sample api), go(url), fail(message), ready(api, mode, first)
+  // A failed live load says so through fail(); it never falls back to sample data.
+  async function boot(env) {
+    if (wantsDemo(env)) {
+      var d = env.demo, first = await Promise.all([d.deck(), d.agents()]);
+      return env.ready(d, "demo", { deck: first[0], agents: first[1] });
+    }
+    var g;
+    try { g = await gate(env.client); } catch (e) { return env.fail((e && e.message) || String(e)); }
+    if (g.redirect) return env.go(g.redirect);
+    if (g.error) return env.fail(g.error);
+    var api = Store(env.client, env.clock), r;
+    try { r = await Promise.all([api.deck(), api.agents()]); } catch (e) { return env.fail((e && e.message) || String(e)); }
+    return env.ready(api, "live", { deck: r[0], agents: r[1] });
+  }
+
+  // One decision at a time. A second click while one is on its way makes no call.
+  // Answers { ok } or { ok:false, line, handled } where handled means another device already decided this card.
+  function Decider(api) {
+    var busy = false;
+    return {
+      busy: function () { return busy; },
+      decide: async function (card, verb, note) {
+        if (busy) return { ok: false, busy: true };
+        if (verb === "approve" && isBatch(card)) return { ok: false, line: "Choose rows on the deck" };
+        if (verb === "back" && !cleanNote(note)) return { ok: false, line: "Write a note first" };
+        busy = true;
+        try {
+          if (verb === "approve") await api.approve(card);
+          else if (verb === "back") await api.revise(card, note);
+          else if (verb === "aside") await api.aside(card);
+          else throw fail("Unknown choice " + verb);
+          return { ok: true };
+        } catch (e) {
+          if (e && e.code === "P0003") return { ok: false, handled: true, line: "That card was already handled" };
+          return { ok: false, line: "Not saved: " + ((e && e.message) || String(e)) + ". Try again." };
+        } finally { busy = false; }
+      }
+    };
+  }
+
+  var api = { NOTE_MAX: NOTE_MAX, Store: Store, gate: gate, wantsDemo: wantsDemo, boot: boot, Decider: Decider, must: must };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.HQInkStore = api;
+})(typeof window !== "undefined" ? window : globalThis);
