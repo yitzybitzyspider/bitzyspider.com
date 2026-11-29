@@ -108,6 +108,9 @@
   var BUCKETS = { startup: 1, hackathon: 1, community: 1, inputs: 1, other: 1 };
   function stackOf(card) {
     if (!card) return "other";
+    // Rule 0 (#129): a card that names its stack (a command result) goes there. "all" is not a pile.
+    var named = card.raw && card.raw.stack;
+    if (typeof named === "string" && named !== "all" && isStack(named)) return named;
     if (card.kind === "plan") return "plan";
     if (card.kind === "alert") return "alerts";
     if (card.kind === "todo") return "todos";
@@ -136,14 +139,36 @@
     });
   }
 
+  // Commands typed in an open stack (#129). Checked here, again by a database check.
+  var COMMAND_MAX = 1000, COMMAND_WARN = 800, COMMAND_IDS = 50;
+  function commandCheck(text) {
+    var t = String(text == null ? "" : text).trim();
+    if (!t) return { ok: false, reason: "empty", length: 0 };
+    if (t.length > COMMAND_MAX) return { ok: false, reason: "long", length: t.length };
+    return { ok: true, text: t, length: t.length };
+  }
+  // The counter shows only past 800 characters.
+  function commandCounter(text) {
+    var n = String(text == null ? "" : text).trim().length;
+    return n > COMMAND_WARN ? n + " / " + COMMAND_MAX : "";
+  }
+  function commandPayload(text, stack, cards) {
+    return { text: text, stack: stack, card_ids: (cards || []).slice(0, COMMAND_IDS).map(function (c) { return c.id; }) };
+  }
+  // An actions row as PostgREST returns it, reduced to what the stack shows.
+  function commandRow(r) {
+    var p = (r && r.payload) || {};
+    return { id: r.id, text: String(p.text || ""), stack: String(p.stack || ""), status: r.status || "pending" };
+  }
+
   // The controller. api: { deck(), swipe(id, dir, until, veto), unswipe(id), cleared(), sources() }
   // Each returns a promise. onChange(state) is called after every state change.
   // cache (optional): { put(cards, cleared, now), get(now) } for the last synced deck (see offline.js).
   function Deck(api, onChange, clock, cache) {
     this.api = api; this.onChange = onChange || function () {}; this.cache = cache || null;
     this.now = clock || function () { return new Date(); };
-    this.state = { loading: true, cards: [], cleared: 0, next: null, error: null, toast: null, stale: null };
-    this.busy = {}; this.stack = "all";
+    this.state = { loading: true, cards: [], cleared: 0, next: null, error: null, toast: null, stale: null, commands: [], commandError: null };
+    this.busy = {}; this.stack = "all"; this.sending = false;
   }
   // Which stack the swipe deck shows. Unknown ids show everything.
   Deck.prototype.setStack = function (id) { this.stack = isStack(id) ? id : "all"; this.emit(); };
@@ -156,6 +181,10 @@
       this.state.cards = r[0] || []; this.state.cleared = r[1] || 0; this.state.next = nextRun(r[2], this.now());
       this.state.stale = null;
       if (this.cache) this.cache.put(this.state.cards, this.state.cleared, this.now());
+      // Pending commands ride along; failing to read them never fails the deck.
+      if (this.api.commands) {
+        try { this.state.commands = ((await this.api.commands()) || []).map(commandRow); } catch (e2) { /* keep what we had */ }
+      }
     } catch (e) {
       // No fresh deck. Show the last one we synced, clearly marked, instead of an empty screen.
       var last = this.cache && this.cache.get(this.now());
@@ -219,10 +248,32 @@
     delete this.busy[card.id]; this.emit();
     return true;
   };
+  // Does the open stack take commands? Not on the grid, not in All, not without a way to send.
+  Deck.prototype.canCommand = function () { return !!this.api.command && this.stack !== "all" && isStack(this.stack); };
+  Deck.prototype.pendingCommands = function () { var id = this.stack; return this.state.commands.filter(function (c) { return c.stack === id; }); };
+  // File one command row for the open stack. Resolves { ok, reason }; the box keeps its text unless ok.
+  Deck.prototype.command = async function (text) {
+    if (this.sending) return { ok: false, reason: "busy" };
+    if (!this.canCommand()) return { ok: false, reason: "nostack" };
+    var c = commandCheck(text);
+    if (!c.ok) return c;
+    this.sending = true; this.state.commandError = null; this.emit();
+    var payload = commandPayload(c.text, this.stack, this.visible()), out;
+    try {
+      var row = await this.api.command(payload);
+      this.state.commands = this.state.commands.concat([commandRow(row && row.id != null ? row : { id: "local", payload: payload, status: "pending" })]);
+      out = { ok: true };
+    } catch (e) {
+      this.state.commandError = "Not sent: " + ((e && e.message) || e) + ". Your text is still here.";
+      out = { ok: false, reason: "error" };
+    }
+    this.sending = false; this.emit();
+    return out;
+  };
   Deck.prototype.dismissToast = function () { this.state.toast = null; this.emit(); };
 
   var api = { snoozeUntil: snoozeUntil, dirFromDrag: dirFromDrag, outcome: outcome, hasAction: hasAction,
-              batchRows: batchRows, draftFields: draftFields, editDiff: editDiff, approveLabel: approveLabel, revisedInfo: revisedInfo, STACKS: STACKS, stackOf: stackOf, isStack: isStack, ageLabel: ageLabel, stackSummary: stackSummary, dueLabel: dueLabel, intervalMs: intervalMs, nextRun: nextRun, Deck: Deck };
+              batchRows: batchRows, draftFields: draftFields, editDiff: editDiff, approveLabel: approveLabel, revisedInfo: revisedInfo, STACKS: STACKS, stackOf: stackOf, isStack: isStack, ageLabel: ageLabel, stackSummary: stackSummary, commandCheck: commandCheck, commandCounter: commandCounter, commandPayload: commandPayload, commandRow: commandRow, COMMAND_MAX: COMMAND_MAX, dueLabel: dueLabel, intervalMs: intervalMs, nextRun: nextRun, Deck: Deck };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.HQDeck = api;
 })(typeof window !== "undefined" ? window : globalThis);

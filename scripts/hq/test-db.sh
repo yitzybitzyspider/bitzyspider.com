@@ -12,7 +12,7 @@ for m in supabase/migrations/*.sql; do echo "apply $m"; q -f "$m"; done
 q -c "insert into public.hq_settings(key, value) values ('owner_email', '\"seed@test.invalid\"') on conflict (key) do nothing"
 
 fail=0
-for t in rls_core scoring swipe revise wake warden agents push; do
+for t in rls_core scoring swipe revise wake warden agents push commands; do
   out="$(psql -X -q -At -v ON_ERROR_STOP=1 -f "supabase/tests/$t.sql" 2>&1)" || { echo "FAIL $t"; echo "$out" | tail -n 5; fail=1; continue; }
   if echo "$out" | grep -qx "$t ok"; then echo "pass $t"; else echo "FAIL $t: no '$t ok' line"; echo "$out" | tail -n 5; fail=1; fi
 done

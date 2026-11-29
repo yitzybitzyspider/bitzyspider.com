@@ -189,6 +189,39 @@ const ok = (name, cond, extra) => { console.log((cond ? "pass " : "FAIL ") + nam
     ok("an unknown stack shows everything", d2.stack === "all" && d2.top().id === 1);
   }
 
+  // ----- commands (#129) -----
+  ok("stackOf raw.stack wins", D.stackOf({ kind: "fyi", source: "command", bucket: "startup", raw: { stack: "email" } }) === "email"
+     && D.stackOf({ kind: "alert", raw: { stack: "todos" } }) === "todos");
+  ok("stackOf ignores raw.stack all or unknown", D.stackOf({ kind: "do", bucket: "startup", raw: { stack: "all" } }) === "startup"
+     && D.stackOf({ kind: "do", bucket: "startup", raw: { stack: "toString" } }) === "startup" && D.stackOf({ kind: "do", bucket: "inputs", raw: { stack: 5 } }) === "inputs");
+  ok("commandCheck: empty and whitespace are no-ops", D.commandCheck("").reason === "empty" && D.commandCheck("  \n ").reason === "empty" && D.commandCheck(null).reason === "empty");
+  ok("commandCheck: 1000 ok, 1001 rejected", D.commandCheck("x".repeat(1000)).ok && D.commandCheck("x".repeat(1001)).reason === "long" && D.commandCheck(" " + "x".repeat(1000) + " ").ok);
+  ok("commandCounter shows only past 800", D.commandCounter("x".repeat(800)) === "" && D.commandCounter("x".repeat(801)) === "801 / 1000");
+  {
+    const many = Array.from({ length: 60 }, (_, i) => ({ id: i + 1 }));
+    const p = D.commandPayload("go", "email", many);
+    ok("commandPayload: text, stack and at most 50 card ids", p.text === "go" && p.stack === "email" && p.card_ids.length === 50 && p.card_ids[49] === 50);
+    const filed = []; let fail = false;
+    const capi = { deck: async () => [{ id: 1, source: "gmail", kind: "approve" }, { id: 2, kind: "do", bucket: "other" }], cleared: async () => 0, sources: async () => [],
+                   commands: async () => [{ id: 9, status: "claimed", payload: { text: "old", stack: "email" } }],
+                   command: async pl => { filed.push(pl); if (fail) throw new Error("Failed to fetch"); return { id: 10, status: "pending", payload: pl }; } };
+    const d = new D.Deck(capi); await d.load();
+    ok("pending commands load with the deck", d.state.commands.length === 1 && d.state.commands[0].text === "old");
+    d.setStack("all");
+    ok("All takes no commands", !d.canCommand() && (await d.command("hi")).reason === "nostack" && filed.length === 0);
+    d.setStack("email");
+    ok("pendingCommands is per stack", d.pendingCommands().length === 1);
+    const a = d.command("archive these"), b = d.command("archive these");
+    const ra = await a, rb = await b;
+    ok("controller: double submit files one row", ra.ok && rb.reason === "busy" && filed.length === 1 && JSON.stringify(filed[0]) === '{"text":"archive these","stack":"email","card_ids":[1]}', filed);
+    ok("controller: a filed command shows as pending in its stack", d.pendingCommands().length === 2 && d.pendingCommands()[1].id === 10);
+    fail = true;
+    const rc = await d.command("again");
+    ok("controller: a failed send says so and is not pending", rc.reason === "error" && /Not sent: Failed to fetch/.test(d.state.commandError) && d.pendingCommands().length === 2);
+    const bad = new D.Deck(Object.assign({}, capi, { commands: async () => { throw new Error("x"); } })); await bad.load();
+    ok("a failed command read never fails the deck", !bad.state.error && bad.state.cards.length === 2);
+  }
+
   // ----- demo mode can only switch on from a local host -----
   const demoSrc = require("fs").readFileSync(path.join(__dirname, "..", "hq", "demo.js"), "utf8");
   const demoOn = (hostname, search) => { const w = {}; w.HQOffline = require(path.join(__dirname, "..", "hq", "offline.js")); new Function("window", "location", demoSrc)(w, { hostname, search }); return !!w.HQ_DEMO; };

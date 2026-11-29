@@ -71,3 +71,7 @@ F-020 Three from building phone notifications. (1) A warden alert's card is inse
 ## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #128)
 
 F-021 The first break of the double tap guard survived: the tile handler had two guards (skip when already open, skip the hash write when it already matched), and removing either left the other doing the job, so the test could never fail. The redundant one was removed. Rule: when a break survives, look for a second guard covering the same case; keep one guard per rule so its test can fail.
+
+## 2026-11-28  (author: Claude Code on Opus 5.5, refs: #129)
+
+F-022 Two from the command box migration. (1) The issue asked to widen the `actions` type check, but `actions.type` never had one, and `card_id` was `not null`, which a stack-level command cannot meet. Rule: before writing "widen X", read the migration that defines X. (2) The first payload check let a row with no `stack` through: `jsonb_typeof(null)` is NULL and a NULL check passes. The suite caught it. Rule: wrap a jsonb shape check in `coalesce(..., false)`.
