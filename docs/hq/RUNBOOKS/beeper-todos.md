@@ -1,6 +1,6 @@
 # Runbook: message to-dos (`collectors.beeper_todos`)
 
-What it is: every 30 minutes, new chat messages that ask for something become to-do cards on the deck. It reads the ticked chats in `chats.md` and every unmuted one-to-one chat in Beeper's primary inbox on Slack, WhatsApp and iMessage. It never sends, edits, reacts, archives or marks anything read: the Beeper client can only GET, and approving a card sends nothing. Code in the private repo `bitzy-hq-agents`, folder `collectors/beeper_todos/`. Issue #148, decision D-082, finding F-037; reads through the `beeper_dump` client and token (D-050, F-014).
+What it is: every 30 minutes, new chat messages that ask for something become to-do cards on the deck. It reads the ticked chats in `chats.md` and every unmuted one-to-one chat in Beeper's primary inbox on Slack, WhatsApp and iMessage. It never sends, edits, reacts, archives or marks anything read: the Beeper client can only GET, and approving a card sends nothing. Code in the private repo `bitzy-hq-agents`, folder `collectors/beeper_todos/`. Issue #148, decision D-088, finding F-043; reads through the `beeper_dump` client and token (D-050, F-014).
 
 ## Where things live
 

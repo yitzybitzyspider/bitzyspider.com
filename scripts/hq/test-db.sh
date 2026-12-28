@@ -12,7 +12,7 @@ for m in supabase/migrations/*.sql; do echo "apply $m"; q -f "$m"; done
 q -c "insert into public.hq_settings(key, value) values ('owner_email', '\"seed@test.invalid\"') on conflict (key) do nothing"
 
 fail=0
-for t in rls_core scoring swipe revise wake warden agents push commands jobs; do
+for t in rls_core scoring swipe revise wake warden agents push commands jobs past_due; do
   out="$(psql -X -q -At -v ON_ERROR_STOP=1 -f "supabase/tests/$t.sql" 2>&1)" || { echo "FAIL $t"; echo "$out" | tail -n 5; fail=1; continue; }
   if echo "$out" | grep -qx "$t ok"; then echo "pass $t"; else echo "FAIL $t: no '$t ok' line"; echo "$out" | tail -n 5; fail=1; fi
 done
@@ -31,8 +31,14 @@ anon_f="$(psql -X -q -At -c "select string_agg(p.proname, ', ') from pg_proc p w
 if [ -z "$anon_t" ] && [ -z "$anon_f" ]; then echo "pass anon holds nothing"; else echo "FAIL anon can reach: tables [$anon_t] functions [$anon_f]"; fail=1; fi
 
 # The browser role must not be able to run agent-only functions.
-agent_only="$(psql -X -q -At -c "select string_agg(p.proname, ', ') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('hq_upsert_card','hq_return_revised','hq_to_todo','hq_wake','hq_wake_on_revision','hq_wake_on_action','hq_warden','hq_schedule_warden','hq_has_function','hq_source_defaults','hq_push','hq_push_on_card','hq_push_config') and has_function_privilege('authenticated', p.oid, 'execute')")"
+agent_only="$(psql -X -q -At -c "select string_agg(p.proname, ', ') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('hq_upsert_card','hq_return_revised','hq_to_todo','hq_wake','hq_wake_on_revision','hq_wake_on_action','hq_warden','hq_schedule_warden','hq_has_function','hq_source_defaults','hq_push','hq_push_on_card','hq_push_config','hq_expire_past_due','hq_schedule_past_due') and has_function_privilege('authenticated', p.oid, 'execute')")"
 if [ -z "$agent_only" ]; then echo "pass agent-only functions are closed to the browser"; else echo "FAIL browser can run: $agent_only"; fail=1; fi
+
+# A missing or malformed past_due setting must say so (#147): hq_expire_past_due raises a notice and expires nothing.
+notice="$(psql -X -q -At -c "begin; delete from public.hq_settings where key = 'past_due'; select public.hq_expire_past_due(); rollback;" 2>&1)"
+if echo "$notice" | grep -q "NOTICE:  hq_expire_past_due: hq_settings past_due is missing or malformed" && echo "$notice" | grep -qx "0"; then echo "pass past_due missing raises a notice"; else echo "FAIL past_due missing: $notice"; fail=1; fi
+notice="$(psql -X -q -At -c "begin; update public.hq_settings set value = '{\"at_deadline_key_prefixes\": \"cmg:posting:\", \"grace_hours\": \"48\"}' where key = 'past_due'; select public.hq_expire_past_due(); rollback;" 2>&1)"
+if echo "$notice" | grep -q "NOTICE:  hq_expire_past_due: hq_settings past_due is missing or malformed" && echo "$notice" | grep -qx "0"; then echo "pass past_due malformed raises a notice"; else echo "FAIL past_due malformed: $notice"; fail=1; fi
 
 # Fingerprint of every function body, for comparing a clean build with the live project by hand.
 echo "--- function fingerprints (name md5)"
