@@ -59,7 +59,7 @@ The token lasts 30 days (F-015). It lapsed on 2026-12-09 and nobody noticed for 
 - A chat that times out three runs in a row (each run already retries it once with 90 seconds) is named on the card as "one chat keeps timing out: <title>". A slow chat alone never fails a run.
 - The first good run after the fix marks the card done.
 
-The fix is always one step: `.venv/bin/python -m collectors.beeper_dump login` in the agents checkout, then approve in the Beeper Desktop app (not the browser). Nothing is lost: the next run picks up where the last good one stopped. A token saved before #165 has no expiry recorded: then there is no warning, only the 401 card. The token saved on 2026-12-28 at 08:57 was given `BEEPER_TOKEN_EXPIRES_AT=2027-01-27T16:57:16Z` by hand (save time plus 30 days).
+The fix is always one step: `.venv/bin/python -m collectors.beeper_dump login` in the agents checkout, then approve in the Beeper Desktop app (not the browser). Nothing is lost: the next run picks up where the last good one stopped. A token saved before #165 has no expiry recorded: then there is no warning, only the 401 card. The token in use was saved by `login` on 2026-12-28 with `BEEPER_TOKEN_EXPIRES_AT=2027-01-27T15:24:46Z`, straight from Beeper (granted `read write`, 30 days). Whether Beeper's approval dialog ever offers an "Expires in" choice has not been observed; if it shows one, pick the longest.
 
 ## State on 2026-11-09
 

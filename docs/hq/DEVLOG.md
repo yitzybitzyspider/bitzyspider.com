@@ -517,3 +517,11 @@ What changed. bitzy-hq-agents: `OPUS` in `collectors/gmail_triage/llm.py` and `M
 Verified. The six changed model assertions and three new tests failed against the old code (9 failures), then `pytest` on the branch: 508 passed, 3 skipped. CI ran the same suite green on the pull request.
 
 Not verified. No real call was made: the checkout's `.env` has no `ANTHROPIC_API_KEY`. Opus 5.6 needs 30-day data retention on the API account; under zero retention the API answers 400, which the reviser turns into a to-do and the other agents report as a failed run. The first live run of each agent is the real check. The task said these modules call the API with urllib; they use the `anthropic` SDK, and that was kept.
+
+## 2026-12-28 20:00  Beeper sign-in: real expiry recorded, zone mistake corrected  (author: Claude Code on Opus 5.5, worker session, refs: #165, F-063, #173, #174)
+
+What changed. The runbook's line on the current token now gives the expiry Beeper itself returned at Yitzy's re-login (`2027-01-27T15:24:46Z`) instead of the hand-set estimate, and says the "Expires in" choice has not been observed. F-063 corrects the time zone in D-097 point 11 and the earlier dev log entry. Filed #173 (HQ follows the Mac's zone) and #174 (warden and push follow it, heavy lane), both queued.
+
+Verified. The new login printed the saved expiry and scope `read write`; `.env` holds exactly one `BEEPER_TOKEN_EXPIRES_AT`, matching it. The scheduled run at 10:28 Eastern on the new code wrote a normal run line and nothing to the error log. `scripts/hq/test.sh` (result in the pull request).
+
+Not verified. What Beeper's approval dialog showed; whether the next scheduled run files the slow-chat card for Consortium 28 (two timed-out runs recorded so far, three file it).
