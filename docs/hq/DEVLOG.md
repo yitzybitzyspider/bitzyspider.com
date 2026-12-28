@@ -494,6 +494,14 @@ Not verified. A real 401 card, a real early warning (due from 2027-01-22) and a 
 
 For Yitzy's eyes. Add Beeper Desktop to System Settings, General, Login Items. At the next sign-in, if Beeper's approval dialog shows an "Expires in" choice, pick the longest. Separately, the "beeper" entry in Claude Code's settings that keeps asking for authentication can never connect (F-060); it is not the HQ feed.
 
+## 2026-12-28 10:20  Warden one-card migration 0014 applied live  (author: Claude Code on Opus 5.5, worker session, writing down what the router session observed, refs: #158, PR #164, D-094, D-095, F-054)
+
+What changed. Yitzy told the router "Merge and apply". The router merged #164 (acaf287) and applied `supabase/migrations/0014_warden_one_card.sql` to the live bitzy-hq project as migration `0014_warden_one_card`, using the file's exact text from main. This worker applied nothing; everything below is as the router observed it.
+
+Verified (by the router). Before the apply: the live `hq_warden` had the same signature and the clean-build fingerprint (starting 2d95c523); `hq_warden_agent_card` did not exist; eight warden cards were `new`, seven of them on old per-check keys, and none had been dismissed that day, so the carry-over rule (D-095 item 14) had nothing to carry. After the apply: live fingerprints `hq_warden` 29a7e6a5e8ca9eb33e1029c5da850bee and `hq_warden_agent_card` 064ff7b122fdd111d2c34d28ecdb6964, both equal to CI's; neither anon nor the browser role can execute either function. The router ran one tick by hand (`select public.hq_warden()`), which returned 6. After it, no old per-check key is `new`, and the live warden cards are `warden:actions:pending` plus five per-agent cards. Four (beeper, haas-sync, obsidian-export, ticket-83) have one problem each, titled with 0007's sentence. ticket-89 has two, titled "ticket-89: failed on its last run; is registered but has never reported", with two bullets and the error in its code block. Inputs on the deck went from 13 cards to 11.
+
+Not verified. The push notifications from the first tick were not observed (F-054 expects one per new per-agent card). Nobody has looked at /hq/ink yet. For Yitzy's eyes: open /hq/ink, Inputs; each agent with a problem shows one "Reinforce the Gate" card, and opening it lists every problem.
+
 ## 2026-12-28 19:00  Beeper tests: never read the real .env  (author: Claude Code on Opus 5.5, worker session, refs: #165, F-062)
 
 What changed. bitzy-hq-agents: the `beeper_dump` test fixture stubs `load_env` and blanks `HQ_BEEPER_MIRROR` and `HQ_DATA_DIR`. A new test puts a fake `.env` with a mirror folder in a fake checkout and asserts nothing is written there. Two vault files overwritten by the earlier tests were restored from the data folder (F-062).
