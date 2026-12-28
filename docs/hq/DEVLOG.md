@@ -493,3 +493,11 @@ Verified. `pytest tests/test_beeper_dump.py && pytest` on the agents branch: 42 
 Not verified. A real 401 card, a real early warning (due from 2027-01-22) and a real start of Beeper Desktop through `open`. No card was due on the live runs, so the deck was not checked. The scheduled job still runs the main checkout's older code until that checkout is updated, so the slow-chat count moves only on runs of the new code. A real login through the new messages was not run (not allowed in this task), so the exact text of Beeper's approval dialog and whether it offers an "Expires in" choice are still unseen.
 
 For Yitzy's eyes. Add Beeper Desktop to System Settings, General, Login Items. At the next sign-in, if Beeper's approval dialog shows an "Expires in" choice, pick the longest. Separately, the "beeper" entry in Claude Code's settings that keeps asking for authentication can never connect (F-060); it is not the HQ feed.
+
+## 2026-12-28 19:00  Beeper tests: never read the real .env  (author: Claude Code on Opus 5.5, worker session, refs: #165, F-062)
+
+What changed. bitzy-hq-agents: the `beeper_dump` test fixture stubs `load_env` and blanks `HQ_BEEPER_MIRROR` and `HQ_DATA_DIR`. A new test puts a fake `.env` with a mirror folder in a fake checkout and asserts nothing is written there. Two vault files overwritten by the earlier tests were restored from the data folder (F-062).
+
+Verified. With the guard removed, the new test fails. `pytest` on the branch: 504 passed, 3 skipped. The restored vault files match the data folder byte for byte.
+
+Not verified. Whether iCloud carried the 10:19 test copies to the phone before the restore; the restored files are the newer ones either way.
