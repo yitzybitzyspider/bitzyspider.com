@@ -365,22 +365,24 @@ fi
 pause
 
 stage "Beeper login on this Mac"
-say "Message to-dos and the chat dump read Beeper Desktop with one token, refused since 2026-12-09."
-say "Beeper opens its own approval page. Approve it there; the token goes straight into the agents .env."
-step "Beeper Desktop must be open and signed in."
+say "Message to-dos and the chat dump read Beeper Desktop with one token. It lasts 30 days; HQ warns 5 days before."
+say "The approval is a dialog inside the Beeper Desktop app. The browser page only says Continue in the app."
+step "Beeper Desktop must be open and signed in. When the login starts, switch to the Beeper Desktop app and approve the request named HQ beeper_dump there."
+step "If the dialog offers an Expires in choice, pick the longest one. The login waits 15 minutes."
 if [[ -x "$AGENTS_DIR/.venv/bin/python" ]]; then
   if confirm "Start the Beeper login now?"; then
-    if (cd "$AGENTS_DIR" && .venv/bin/python -m collectors.beeper_dump login --allow-write-token); then
-      ENV_FILE="$AGENTS_DIR/.env"
-      _existing BEEPER_ALLOW_WRITE_TOKEN >/dev/null || write_env BEEPER_ALLOW_WRITE_TOKEN 1
-      say "Logged in. Next: one message to-dos run by hand (runbook beeper-todos.md), then load its schedule."
+    ENV_FILE="$AGENTS_DIR/.env"
+    _existing BEEPER_ALLOW_WRITE_TOKEN >/dev/null || write_env BEEPER_ALLOW_WRITE_TOKEN 1
+    if (cd "$AGENTS_DIR" && .venv/bin/python -m collectors.beeper_dump login); then
+      say "Logged in; the expiry is saved next to the token. Next: one message to-dos run by hand (runbook beeper-todos.md), then load its schedule."
     else
-      SKIPPED+=("Beeper login did not finish: cd ${AGENTS_DIR} && .venv/bin/python -m collectors.beeper_dump login --allow-write-token")
-      warn "The login did not finish. Is Beeper Desktop open?"
+      SKIPPED+=("Beeper login did not finish: cd ${AGENTS_DIR} && .venv/bin/python -m collectors.beeper_dump login, then approve in the Beeper Desktop app")
+      warn "The login did not finish. Is Beeper Desktop open, and did you approve in the app (not the browser)?"
     fi
   else
-    SKIPPED+=("Beeper login: cd ${AGENTS_DIR} && .venv/bin/python -m collectors.beeper_dump login --allow-write-token")
+    SKIPPED+=("Beeper login: cd ${AGENTS_DIR} && .venv/bin/python -m collectors.beeper_dump login, then approve in the Beeper Desktop app")
   fi
+  step "So Beeper is running after a restart: System Settings, General, Login Items, add Beeper Desktop."
 else
   SKIPPED+=("Set up the agents venv in ${AGENTS_DIR}, then rerun for the Beeper login")
 fi
