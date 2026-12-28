@@ -34,9 +34,11 @@ if [ -z "$anon_t" ] && [ -z "$anon_f" ]; then echo "pass anon holds nothing"; el
 agent_only="$(psql -X -q -At -c "select string_agg(p.proname, ', ') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('hq_upsert_card','hq_return_revised','hq_to_todo','hq_wake','hq_wake_on_revision','hq_wake_on_action','hq_warden','hq_schedule_warden','hq_has_function','hq_source_defaults','hq_push','hq_push_on_card','hq_push_config','hq_expire_past_due','hq_schedule_past_due') and has_function_privilege('authenticated', p.oid, 'execute')")"
 if [ -z "$agent_only" ]; then echo "pass agent-only functions are closed to the browser"; else echo "FAIL browser can run: $agent_only"; fail=1; fi
 
-# A missing past_due setting must say so (#147): hq_expire_past_due raises a notice and expires nothing.
+# A missing or malformed past_due setting must say so (#147): hq_expire_past_due raises a notice and expires nothing.
 notice="$(psql -X -q -At -c "begin; delete from public.hq_settings where key = 'past_due'; select public.hq_expire_past_due(); rollback;" 2>&1)"
 if echo "$notice" | grep -q "NOTICE:  hq_expire_past_due: hq_settings past_due is missing or malformed" && echo "$notice" | grep -qx "0"; then echo "pass past_due missing raises a notice"; else echo "FAIL past_due missing: $notice"; fail=1; fi
+notice="$(psql -X -q -At -c "begin; update public.hq_settings set value = '{\"at_deadline_key_prefixes\": \"cmg:posting:\", \"grace_hours\": \"48\"}' where key = 'past_due'; select public.hq_expire_past_due(); rollback;" 2>&1)"
+if echo "$notice" | grep -q "NOTICE:  hq_expire_past_due: hq_settings past_due is missing or malformed" && echo "$notice" | grep -qx "0"; then echo "pass past_due malformed raises a notice"; else echo "FAIL past_due malformed: $notice"; fail=1; fi
 
 # Fingerprint of every function body, for comparing a clean build with the live project by hand.
 echo "--- function fingerprints (name md5)"

@@ -139,3 +139,7 @@ F-037 On 2026-12-12 the Inputs deck showed a job posting and a survey that were 
 ## 2026-12-28 08:50  (author: Claude Code on Opus 5.5, refs: #147)
 
 F-038 A test assertion written as `if public.hq_expire_past_due(t) <> 1 or (select status from public.cards ...) <> 'expired'` failed although the function had worked: the status subquery runs as part of the same statement, so it reads the rows as they were before the function's update. Rule: in a SQL suite, call the function that writes in its own statement, store its result, and check the rows in the next statement.
+
+## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #147, PR #153, D-084)
+
+F-039 The independent review found that `{"grace_hours": 1e10}` passed the setting check (a number, not negative) and then broke the deck: adding that many hours to a date overflows the interval, so `select * from today_deck` raised an error and /hq would have loaded empty. The setting was "checked", but only for type and sign. Rule: a setting the browser can edit is bounded on both sides so that no accepted value can make a read fail; and the test for "malformed" includes values that are well formed but too large.

@@ -141,10 +141,18 @@ do $$ declare t timestamptz := now(); n int; bad jsonb; begin
       '{"at_deadline_key_prefixes": [1], "grace_hours": 48}',                  -- a prefix that is not text
       '{"at_deadline_key_prefixes": [""], "grace_hours": 48}',                 -- an empty prefix would match every card
       '{"at_deadline_key_prefixes": ["cmg:posting:"], "grace_hours": -1}',     -- negative grace
+      '{"at_deadline_key_prefixes": [], "grace_hours": 1e10}',                 -- so large the interval would overflow and break the deck
+      '{"at_deadline_key_prefixes": [], "grace_hours": 87601}',                -- just over the ten year cap
       '"48"', '[]', 'null', '{}']::jsonb[] loop
     update public.hq_settings set value = bad where key = 'past_due';
-    if (select count(*) from public.today_deck) <> 2 then raise exception 'setting_malformed: % hid cards', bad; end if;
-    n := public.hq_expire_past_due(t);
+    begin
+      n := (select count(*) from public.today_deck);
+      if n <> 2 then raise exception 'setting_malformed: % hid cards', bad; end if;
+      n := public.hq_expire_past_due(t);
+    exception when others then
+      if sqlerrm like 'setting_malformed:%' then raise; end if;
+      raise exception 'setting_malformed: % broke the deck or the tick: %', bad, sqlerrm;
+    end;
     if n <> 0 or exists (select 1 from public.cards where status <> 'new') then raise exception 'setting_malformed: % expired %', bad, n; end if;
   end loop;
 
@@ -152,6 +160,9 @@ do $$ declare t timestamptz := now(); n int; bad jsonb; begin
   update public.hq_settings set value = '{"at_deadline_key_prefixes": [], "grace_hours": 24}' where key = 'past_due';
   if exists (select 1 from public.today_deck where key = 'canvas:e1') or not exists (select 1 from public.today_deck where key = 'cmg:posting:e2') then
     raise exception 'setting_read: the deck ignores the setting'; end if;
+  -- the cap itself is allowed
+  update public.hq_settings set value = '{"at_deadline_key_prefixes": [], "grace_hours": 87600}' where key = 'past_due';
+  if public.hq_past_due_config() is null or (select count(*) from public.today_deck) <> 2 then raise exception 'setting_read: grace_hours 87600 rejected or hid cards'; end if;
   -- a 100 hour grace keeps both
   update public.hq_settings set value = '{"at_deadline_key_prefixes": [], "grace_hours": 100}' where key = 'past_due';
   if public.hq_expire_past_due(t) <> 0 then raise exception 'setting_read: grace_hours 100 still expired a 72 hour card'; end if;

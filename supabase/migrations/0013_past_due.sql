@@ -9,11 +9,13 @@ insert into public.hq_settings(key, value) values
 on conflict (key) do nothing;
 
 -- The setting, checked. Null when it is missing or malformed, and then nothing is past due.
+-- grace_hours is capped at ten years (87600): the owner can edit settings from the browser, and a larger
+-- number would overflow the interval and make the deck itself fail to load.
 -- Nested case so the array is only walked once it is known to be an array.
 create function public.hq_past_due_config() returns jsonb
 language sql stable set search_path = '' as $$
   select case when jsonb_typeof(v -> 'at_deadline_key_prefixes') = 'array' and jsonb_typeof(v -> 'grace_hours') = 'number' then
-           case when (v ->> 'grace_hours')::numeric >= 0
+           case when (v ->> 'grace_hours')::numeric between 0 and 87600
                  and not exists (select 1 from jsonb_array_elements(v -> 'at_deadline_key_prefixes') e
                                   where jsonb_typeof(e) <> 'string' or e #>> '{}' = '')
                 then v end
@@ -24,41 +26,41 @@ $$;
 -- The one rule. True for a card that is live on the deck (new, or its snooze has ended), sits in Inputs,
 -- is not pinned, has a due date, has not been moved past stage `found` in the job pipeline, and has reached
 -- its limit: the deadline itself for a posting, due_at + grace_hours for anything else. The limit is inclusive.
-create function public.hq_past_due(c public.cards, at timestamptz default now()) returns boolean
+-- cfg is hq_past_due_config(), read once by the caller rather than once per card.
+create function public.hq_past_due(c public.cards, at timestamptz, cfg jsonb) returns boolean
 language sql stable set search_path = '' as $$
   select coalesce(
-           s.cfg is not null
+           cfg is not null
        and (c.status = 'new' or (c.status = 'snoozed' and c.snoozed_until <= at))
        and c.bucket = 'inputs'
        and c.kind not in ('alert', 'plan')
        and c.due_at is not null
        and coalesce(public.hq_job_stage_rank(c.raw ->> 'stage'), 1) <= 1
-       and c.due_at + case when exists (select 1 from jsonb_array_elements_text(s.cfg -> 'at_deadline_key_prefixes') p
+       and c.due_at + case when exists (select 1 from jsonb_array_elements_text(cfg -> 'at_deadline_key_prefixes') p
                                           where starts_with(c.key, p))
                            then interval '0 seconds'
-                           else (s.cfg ->> 'grace_hours')::float8 * interval '1 hour' end <= at,
+                           else (cfg ->> 'grace_hours')::float8 * interval '1 hour' end <= at,
          false)
-    from (select public.hq_past_due_config() as cfg) s
 $$;
 
 -- Layer 2: the tick. Returns how many cards it expired. A second call at the same time returns 0.
 create function public.hq_expire_past_due(at timestamptz default now()) returns integer
 language plpgsql set search_path = '' as $$
-declare n integer;
+declare n integer; cfg jsonb := public.hq_past_due_config();
 begin
-  if public.hq_past_due_config() is null then
-    raise notice 'hq_expire_past_due: hq_settings past_due is missing or malformed, nothing expired (want {"at_deadline_key_prefixes": ["cmg:posting:"], "grace_hours": 48})';
+  if cfg is null then
+    raise notice 'hq_expire_past_due: hq_settings past_due is missing or malformed, nothing expired (want an object with at_deadline_key_prefixes, an array of non-empty text, and grace_hours, a number from 0 to 87600)';
     return 0;
   end if;
-  update public.cards c set status = 'expired' where public.hq_past_due(c, at);
+  update public.cards c set status = 'expired' where public.hq_past_due(c, at, cfg);
   get diagnostics n = row_count;
   return n;
 end $$;
 
 -- The browser reads the deck through the predicate, so it may run the predicate and nothing more.
 revoke all on function public.hq_past_due_config() from public, anon;
-revoke all on function public.hq_past_due(public.cards, timestamptz) from public, anon;
-grant execute on function public.hq_past_due_config(), public.hq_past_due(public.cards, timestamptz) to authenticated, service_role;
+revoke all on function public.hq_past_due(public.cards, timestamptz, jsonb) from public, anon;
+grant execute on function public.hq_past_due_config(), public.hq_past_due(public.cards, timestamptz, jsonb) to authenticated, service_role;
 revoke all on function public.hq_expire_past_due(timestamptz) from public, anon, authenticated, service_role;
 
 -- Layer 1: today_deck leaves a past-due card out before the Inputs rank is computed, so it takes no slot.
@@ -69,8 +71,11 @@ create or replace view public.today_deck with (security_invoker = true) as
            public.hq_score(c.bucket, c.due_at, c.score) as live_score,
            (c.kind in ('alert','plan'))                 as pinned
     from public.cards c
+    cross join (select public.hq_past_due_config() as cfg) pd
     where (c.status = 'new' or (c.status = 'snoozed' and c.snoozed_until <= now()))
-      and not public.hq_past_due(c, now())
+      -- The guard only skips rows the predicate rejects anyway (it cannot be inlined), so cards outside
+      -- Inputs never pay for the call. The rule itself is hq_past_due alone.
+      and not (c.bucket = 'inputs' and c.kind not in ('alert','plan') and c.due_at is not null and public.hq_past_due(c, now(), pd.cfg))
   ), ranked as (
     select live.*,
            case when bucket = 'inputs' and not pinned
