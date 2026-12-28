@@ -81,6 +81,23 @@ const loc = { origin: "https://bitzyspider.com", href: "https://bitzyspider.com/
   ok("service worker ignores other origins", /url\.origin !== self\.location\.origin/.test(sw) && !/supabase\.co/.test(sw));
   const man = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "hq", "manifest.webmanifest"), "utf8"));
   ok("manifest is installable", man.display === "standalone" && man.start_url === "/hq/" && man.scope === "/hq/" && man.icons.some(i => i.sizes === "192x192") && man.icons.some(i => i.sizes === "512x512") && man.icons.some(i => i.purpose === "maskable") && man.icons.every(i => fs.existsSync(path.join(__dirname, "..", "hq", i.src))));
+  ok("manifest_colors_and_scope: the paper color, the same id, start_url and scope, the new description",
+    man.background_color === "#e8e2d5" && man.theme_color === "#e8e2d5" && man.id === "/hq/" && man.start_url === "/hq/" && man.scope === "/hq/" && man.description === "Personal HQ");
+  ok("manifest_colors_and_scope: the ink page links the manifest the installed app opens", /<link rel="manifest" href="manifest\.webmanifest">/.test(html));
+
+  // classic_page_is_noindex_and_unlinked: the old deck sits at /hq/classic/, out of search, and the only link to it
+  // anywhere on the site is the ink page's "Choose rows on the deck" action on a batch card (issue #172).
+  const repo = path.join(__dirname, ".."), { execSync } = require("child_process");
+  const classic = fs.readFileSync(path.join(repo, "hq", "classic", "index.html"), "utf8");
+  const site = execSync("git ls-files", { cwd: repo, encoding: "utf8" }).split("\n")
+    .filter(f => /\.(html|js|webmanifest|json|xml|txt)$/.test(f) && !/^(tests|docs|scripts|supabase|legacy|learn|node_modules)\//.test(f) && !/^hq\/classic\//.test(f) && fs.existsSync(path.join(repo, f)));
+  const linking = site.filter(f => /classic\//.test(fs.readFileSync(path.join(repo, f), "utf8")));
+  const inkLinks = [...html.matchAll(/<a [^>]*href="([^"]*classic[^"]*)"[^>]*>([^<]*)/g)].map(m => m[1] + " " + m[2]);
+  ok("classic_page_is_noindex_and_unlinked: the old page is noindex", /<meta name="robots" content="noindex, nofollow">/.test(classic));
+  ok("classic_page_is_noindex_and_unlinked: linked only from the batch card's action on the ink page",
+    linking.join() === "hq/index.html" && JSON.stringify(inkLinks) === JSON.stringify(["classic/ Choose rows on the deck"]) && /<a class="act s1 rows" href="classic\/">/.test(html),
+    { linking, inkLinks });
+  ok("classic_page_is_noindex_and_unlinked: nothing on the site links to the removed /hq/field/", !site.some(f => /hq\/field\/|href="field\//.test(fs.readFileSync(path.join(repo, f), "utf8"))) && !fs.existsSync(path.join(repo, "hq", "field")));
   const robots = fs.readFileSync(path.join(__dirname, "..", "robots.txt"), "utf8");
   ok("robots.txt disallows /hq/", /Disallow: \/hq\//.test(robots));
 

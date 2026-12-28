@@ -398,7 +398,7 @@ function drawStacks(){
     const [x,y]=SEALED;shadow(x,y);quad(x,y);c.fillStyle='#efe7d5';c.fill();c.strokeStyle=inkA(.4);c.lineWidth=.6;c.stroke();
     if(sealImg.complete&&sealImg.naturalWidth){const w=sealImg.naturalWidth;c.save();c.transform(A[0]*.5/w,A[1]*.5/w,B[0]*.9/w,B[1]*.9/w,x-(A[0]*.25+B[0]*.45),y-(A[1]*.25+B[1]*.45));c.drawImage(sealImg,0,0);c.restore()}}
 }
-deckImg.onload=sealImg.onload=drawStacks;deckImg.src='assets/deckback.webp';sealImg.src='assets/seal.webp';
+deckImg.onload=sealImg.onload=drawStacks;deckImg.src='ink/assets/deckback.webp';sealImg.src='ink/assets/seal.webp';
 
 /* ===================== field hotspots ===================== */
 const TABLE_AT=[240,800];
@@ -439,8 +439,8 @@ const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className
 function makeCard(card,seed){
   const el=document.createElement('button');el.className='card undealt';el.dataset.id=card.key;
   el.style.setProperty('--rot',((hash(seed,7)-.5)*1.5).toFixed(2)+'deg');
-  const im=mk('img','face');im.src='assets/cards/face-'+card.art+'.webp';im.alt='';
-  const st=mk('img','stamp');st.src='assets/seal.webp';st.alt='';
+  const im=mk('img','face');im.src='ink/assets/cards/face-'+card.art+'.webp';im.alt='';
+  const st=mk('img','stamp');st.src='ink/assets/seal.webp';st.alt='';
   el.append(im,mk('div','ttl',card.title),mk('p','txt',card.text),mk('span','num',String(card.days)),st);
   el.title=card.head;
   el.setAttribute('aria-label',card.title+'. '+card.head+'. Waiting '+card.days+(card.days===1?' day.':' days.'));
@@ -488,7 +488,7 @@ function layoutTable(fresh){
   for(const [key,el] of [...cardEls])if(!shown.has(key)){el.classList.add('gone');setTimeout(()=>el.remove(),900);cardEls.delete(key)}
   // one seal on the table: the card that has waited longest
   $$('.card .mark').forEach(m=>m.remove());
-  if(urgent&&cardEls.get(urgent.key)){const m=new Image();m.src='assets/seal.webp';m.className='mark';m.alt='Waited longest';cardEls.get(urgent.key).append(m)}
+  if(urgent&&cardEls.get(urgent.key)){const m=new Image();m.src='ink/assets/seal.webp';m.className='mark';m.alt='Waited longest';cardEls.get(urgent.key).append(m)}
   $('#cleared').classList.toggle('on',waiting()===0);
   fitNames();
 }
@@ -582,7 +582,7 @@ function buildPerson(id){
   const a=agentOf(id),P=$('#person');if(!a)return;who=a;
   fillPerson(a);
   const pt=PORTRAITS[a.portrait]||PORTRAITS.traveller,im=$('.portrait',P);
-  im.src='assets/people/'+pt[0]+'.webp';im.style.cssText=`left:${pt[1]}px;top:${pt[2]}px;width:${pt[3]}px;height:${pt[4]}px`;
+  im.src='ink/assets/people/'+pt[0]+'.webp';im.style.cssText=`left:${pt[1]}px;top:${pt[2]}px;width:${pt[3]}px;height:${pt[4]}px`;
   $('.dots',P).textContent='';$('.dots',P).append(mk('em',null,'reading the record'));
   const seq=++runsSeq;
   S.api.runs(a.id).then(r=>{if(seq===runsSeq&&who&&who.id===a.id)drawDots(a,r)}).catch(()=>{if(seq===runsSeq){$('.dots',P).textContent='';$('.dots',P).append(mk('em',null,'the run record could not be read'))}});
@@ -675,6 +675,17 @@ function showState(text,again){
   if(again){const b=mk('button','act s1','Try again');b.append(mk('i'));b.onclick=()=>location.reload();s.append(b)}
   s.classList.add('on');
 }
+/* Signed out, or not the owner: the paper, one quiet line and one action (issue #172). The line is the page's own
+   caption (.fine, as the sample note) and the action its own (.act, as Try again); nothing new is drawn. The
+   "denied" words are the old page's, from beside hq/auth.js. */
+const SIGNIN_LINE={signin:'Personal HQ. Sign in to walk out to the field.',denied:'This page belongs to one person, and that account is not it. You have been signed out.'};
+function showSignIn(view,client){
+  const s=$('#state');s.textContent='';
+  const b=mk('button','act s1','Sign in with Google');b.append(mk('i'));
+  b.onclick=()=>window.HQInkStore.signIn(client,location).catch(e=>showState('Could not sign in: '+((e&&e.message)||e),true));
+  s.append(b,mk('p','fine on',SIGNIN_LINE[view]||SIGNIN_LINE.signin));
+  s.classList.add('on');$('#demo').classList.remove('on');$('#stale').classList.remove('on');
+}
 // deep links, mostly for checking: ?motions  ?view=table  ?view=table&open=<card id>  ?view=person&id=<agent name>
 function deepLinks(){
   const q=new URLSearchParams(location.search),v=q.get('view');
@@ -683,14 +694,18 @@ function deepLinks(){
   else if(v==='person'&&agentOf(q.get('id')))go({view:'person',id:q.get('id')});
 }
 (function boot(){
+  // The app's service worker (scope /hq/): network first, the cache only when offline, and the two push messages.
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{scope:'/hq/'}).catch(()=>{});
   const host=location.hostname,local=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host)||/\.localhost$/.test(host);
   let client=null;
-  if(window.supabase&&window.HQ_CONFIG)client=window.supabase.createClient(window.HQ_CONFIG.url,window.HQ_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
+  // Google sends the sign-in back here with ?code=; detectSessionInUrl trades it for a session before the gate reads it.
+  if(window.supabase&&window.HQ_CONFIG)client=window.supabase.createClient(window.HQ_CONFIG.url,window.HQ_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce'}});
   showState('Walking out to the field.');
   // A failed first load says so and tries again on the next poll (flow.js, F-034).
   F.boot({client,local,search:location.search,demo:window.HQInkDemo&&window.HQInkDemo.api(),
-    go:url=>location.replace(url),
+    signin:view=>showSignIn(view,client),
     fail:msg=>showState('Could not load HQ: '+msg,true),
-    onReady:(api,mode)=>{if(mode==='live')client.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.replace('/hq/')})},
     started:deepLinks});
+  // Signing out (here, or in another tab) returns to the sign-in line; signing in elsewhere loads the field.
+  if(client)client.auth.onAuthStateChange(ev=>{F.auth(ev)});
 })();

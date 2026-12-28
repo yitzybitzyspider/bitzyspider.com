@@ -2,7 +2,8 @@
 // hand it a fake. Reads: today_deck, agent_status, runs. Writes: hq_swipe and hq_revise only (D-078, issue #140).
 (function (root) {
   "use strict";
-  var M = typeof module !== "undefined" && module.exports ? require("./map.js") : root.HQInkMap;
+  var node = typeof module !== "undefined" && module.exports;
+  var M = node ? require("./map.js") : root.HQInkMap, AUTH = node ? require("../auth.js") : root.HQAuth;
   var NOTE_MAX = 4000;   // hq_revise refuses a longer note, so the page cuts it first
 
   function fail(message, code) { var e = new Error(message); e.code = code; return e; }
@@ -42,20 +43,29 @@
     };
   }
 
-  // Sign-in stays on /hq/ (D-077 (2)): this page only reads the session /hq/ left and asks hq_is_owner.
-  // Signed out or not the owner: go to /hq/. Nothing else is read first.
+  // Sign-in happens on this page, which is /hq/ (issue #172). The gate reads the session on this device and asks
+  // hq_is_owner, and decides as hq/auth.js route() does: no session is "signin"; not the owner is "denied", and that
+  // session is dropped so nothing lingers on this device; a failed read is an error. Nothing else is read first.
   async function gate(sb) {
     var got = await sb.auth.getSession();
     if (got.error) return { error: got.error.message || "Could not read the session." };
-    if (!got.data || !got.data.session) return { redirect: "/hq/" };
+    if (!got.data || !got.data.session) return { signin: "signin" };
     var own = await sb.rpc("hq_is_owner");
     if (own.error) return { error: own.error.message || "Could not check who you are." };
-    return own.data === true ? { ok: true } : { redirect: "/hq/" };
+    if (own.data === true) return { ok: true };
+    try { await sb.auth.signOut(); } catch (e) { /* the denied line shows either way, and nothing is read */ }
+    return { signin: "denied" };
+  }
+  // Google sign-in through hq/auth.js's fixed return address: always /hq/ on this origin (D-017).
+  async function signIn(sb, loc) {
+    var res = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: AUTH.redirectTarget(loc) } });
+    if (res && res.error) throw fail(res.error.message || String(res.error));
   }
 
   // Sample data only with no database client, or on localhost with ?demo=1 (D-077 (10)).
   function wantsDemo(env) { return !env.client || !!(env.local && /[?&]demo=1(&|$)/.test(env.search || "")); }
-  // env: client, local, search, demo (the sample api), clock, go(url), fail(message), ready(api, mode, first), retry(again)
+  // env: client, local, search, demo (the sample api), clock, signin(view), fail(message), ready(api, mode, first), retry(again)
+  // Signed out or not the owner, signin("signin" or "denied") is called and nothing is read; no state leaves the page.
   // A failed live load says so through fail(); it never falls back to sample data. With retry, the next poll tries
   // the whole boot again (gate included), so the page loads by itself once the network is back (issue #141).
   async function boot(env) {
@@ -66,7 +76,7 @@
     function failed(message) { env.fail(message); if (env.retry) env.retry(function () { return boot(env); }); }
     var g;
     try { g = await gate(env.client); } catch (e) { return failed((e && e.message) || String(e)); }
-    if (g.redirect) return env.go(g.redirect);
+    if (g.signin) return env.signin(g.signin);
     if (g.error) return failed(g.error);
     var api = Store(env.client, env.clock), r;
     try { r = await Promise.all([api.deck(), api.agents()]); } catch (e) { return failed((e && e.message) || String(e)); }
@@ -98,7 +108,7 @@
     };
   }
 
-  var api = { NOTE_MAX: NOTE_MAX, Store: Store, gate: gate, wantsDemo: wantsDemo, boot: boot, Decider: Decider, must: must };
-  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  var api = { NOTE_MAX: NOTE_MAX, Store: Store, gate: gate, signIn: signIn, wantsDemo: wantsDemo, boot: boot, Decider: Decider, must: must };
+  if (node) module.exports = api;
   else root.HQInkStore = api;
 })(typeof window !== "undefined" ? window : globalThis);

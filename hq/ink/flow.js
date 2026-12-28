@@ -15,7 +15,8 @@
     var v = o.view || {}, timer = o.timer, now = o.now || function () { return Date.now(); };
     var paused = o.paused || function () { return false; }, hidden = o.hidden || function () { return false; };
     var s = { decks: M.group([]), agents: [], figs: [], open: null, api: null, dec: null, mode: "", settling: false, pending: false,
-      stale: false, line: "", notice: "", state: "", sig: "" };
+      stale: false, line: "", notice: "", state: "", sig: "", gate: "" };
+    var stops = [], bootEnv = null, booting = false;
     function hook(name) { var f = v[name]; return f ? f.apply(null, Array.prototype.slice.call(arguments, 1)) : undefined; }
 
     function waiting() { return M.count(s.decks); }
@@ -99,23 +100,47 @@
       s.api = api; s.mode = mode; s.dec = ST.Decider(api); s.state = "";
       hook("ready", mode);
       apply(first.deck, first.agents);
-      if (api.live) { var t = 0; api.live(function () { timer.clear(t); t = timer.set(refresh, 1500); }); }
-      timer.every(function () { if (!hidden()) refresh(); }, 60000);
-      timer.every(function () { if (paused()) return; flush(); }, 1500);
+      if (api.live) { var t = 0, off = api.live(function () { timer.clear(t); t = timer.set(refresh, 1500); }); stops.push(function () { timer.clear(t); if (off) off(); }); }
+      var poll = timer.every(function () { if (!hidden()) refresh(); }, 60000);
+      var check = timer.every(function () { if (paused()) return; flush(); }, 1500);
+      stops.push(function () { timer.clear(poll); timer.clear(check); });
     }
-    // env: client, local, search, demo, go(url), fail(message), onReady(api, mode). A failed load says so and tries
-    // again on the next poll; it never falls back to sample data (F-034).
+    // Signed out while the field is up (issue #172): stop listening and polling, keep nothing of the deck or the
+    // agents, and show the sign-in line. Only a live page can sign out; sample data has no session.
+    function signedOut() {
+      if (s.mode !== "live") return false;
+      stops.forEach(function (f) { f(); }); stops = [];
+      if (s.open != null) close();
+      s.api = null; s.dec = null; s.mode = ""; s.decks = M.group([]); s.agents = []; s.figs = []; s.sig = "";
+      s.stale = false; s.pending = false; s.settling = false; s.state = ""; s.gate = "signin";
+      hook("stale", false); hook("cast"); hook("field"); hook("table");
+      if (bootEnv) bootEnv.signin("signin");
+      return true;
+    }
+    // Signed in on another tab while this one shows the sign-in line: boot again, out of the auth callback.
+    function signedIn() {
+      if (!s.gate || booting || !bootEnv) return false;
+      timer.set(function () { return boot(bootEnv); }, 0);
+      return true;
+    }
+    function auth(event) { return event === "SIGNED_OUT" ? signedOut() : event === "SIGNED_IN" ? signedIn() : false; }
+    // env: client, local, search, demo, signin(view), fail(message), onReady(api, mode), started(). A failed load says so
+    // and tries again on the next poll; it never falls back to sample data (F-034). Signed out or not the owner, the
+    // page shows the sign-in line (view "signin" or "denied") and reads nothing; nothing here ever leaves the page.
     function boot(env) {
+      bootEnv = env; booting = true;
+      function done() { booting = false; }
       return ST.boot({ client: env.client, local: env.local, search: env.search, demo: env.demo,
         clock: function () { return new Date(now()); },
-        go: env.go,
-        fail: function (msg) { s.state = "Could not load HQ: " + msg; env.fail(msg); },
+        signin: function (view) { done(); s.state = ""; s.gate = view; env.signin(view); },
+        fail: function (msg) { done(); s.gate = ""; s.state = "Could not load HQ: " + msg; env.fail(msg); },
         retry: function (again) { timer.set(again, 60000); },
-        ready: function (api, mode, first) { if (env.onReady) env.onReady(api, mode); ready(api, mode, first); if (env.started) env.started(); } });
+        ready: function (api, mode, first) { done(); s.gate = ""; if (env.onReady) env.onReady(api, mode); ready(api, mode, first); if (env.started) env.started(); } });
     }
 
     return { s: s, waiting: waiting, allCards: allCards, agentOf: agentOf, show: show, close: close, setLine: setLine, notice: notice,
-      apply: apply, refresh: refresh, flush: flush, decide: decide, handledElsewhere: handledElsewhere, ready: ready, boot: boot };
+      apply: apply, refresh: refresh, flush: flush, decide: decide, handledElsewhere: handledElsewhere, ready: ready, boot: boot,
+      auth: auth, signedOut: signedOut, signedIn: signedIn };
   }
 
   var api = { Flow: Flow, HANDLED: HANDLED };

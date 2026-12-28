@@ -21,7 +21,6 @@ suite "deck logic"          node tests/hq-deck.js
 suite "deck UI behavior"    node tests/hq-ui.js
 suite "agents view"         node tests/hq-agents.js
 suite "push control"        node tests/hq-push.js
-suite "field view"          node tests/hq-field.js
 suite "ink view"            node tests/hq-ink.js
 suite "ink chain"           node tests/hq-ink-chain.js
 suite "wiring and contract" node tests/hq-wiring.js

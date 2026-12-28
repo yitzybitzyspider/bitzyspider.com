@@ -5,12 +5,12 @@ const fs = require("fs"), path = require("path"), cp = require("child_process");
 const repo = path.join(__dirname, ".."), hq = path.join(repo, "hq");
 const read = p => fs.readFileSync(path.join(repo, p), "utf8");
 const S = require("./lib/schema.js").load(path.join(repo, "supabase", "migrations"));
-const D = require("../hq/deck.js");
+const D = require("../hq/classic/deck.js");
 let failed = 0, skipped = 0;
 const ok = (name, cond, extra) => { console.log((cond ? "pass " : "FAIL ") + name + (cond || extra === undefined ? "" : "  -> " + JSON.stringify(extra))); if (!cond) failed++; };
 const skip = (name, why) => { console.log("skip " + name + " (" + why + ")"); skipped++; };
 
-const html = read("hq/index.html"), ui = read("hq/deck-ui.js"), deckJs = read("hq/deck.js"), authJs = read("hq/auth.js");
+const html = read("hq/classic/index.html"), ui = read("hq/classic/deck-ui.js"), deckJs = read("hq/classic/deck.js"), authJs = read("hq/auth.js");
 const tracked = cp.execSync("git ls-files", { cwd: repo, encoding: "utf8" }).split("\n").filter(Boolean);
 
 // ----- 1. every hook the scripts look for exists in the page -----
@@ -23,7 +23,7 @@ ok("every element id the page script uses exists (" + ids.length + ")", ids.ever
 const dirs = [...html.matchAll(/<button[^>]*data-dir="(\w+)"/g)].map(m => m[1]).sort();
 ok("the four action buttons are the four gestures", dirs.join() === "down,left,right,up", dirs);
 const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
-ok("every script the page loads exists, and logic loads before the UI", scripts.every(f => fs.existsSync(path.join(hq, f))) && scripts.indexOf("deck.js") < scripts.indexOf("deck-ui.js") && scripts.indexOf("md.js") < scripts.indexOf("deck-ui.js") && scripts.indexOf("offline.js") < scripts.indexOf("demo.js"), scripts);
+ok("every script the page loads exists, and logic loads before the UI", scripts.every(f => fs.existsSync(path.join(hq, "classic", f))) && scripts.indexOf("deck.js") < scripts.indexOf("deck-ui.js") && scripts.indexOf("md.js") < scripts.indexOf("deck-ui.js") && scripts.indexOf("offline.js") < scripts.indexOf("demo.js"), scripts);
 
 // ----- 2. every database call the page makes matches the migrations -----
 const rpcs = [...inline.matchAll(/sb\.rpc\("(\w+)"(?:,\s*\{([^}]*)\})?\)/g)].map(m => ({ name: m[1], keys: (m[2] || "").split(",").map(x => x.split(":")[0].trim()).filter(Boolean) }));
@@ -59,7 +59,7 @@ const filters = [...inline.matchAll(/sb\.from\("(\w+)"\)[^;]*?\.in\("status",\s*
 ok("status values the page filters on are allowed by that table (" + filters.length + ")", filters.length >= 5 && filters.every(f => (S.checks[f.t + ".status"] || []).includes(f.v)), filters.filter(f => !(S.checks[f.t + ".status"] || []).includes(f.v)));
 
 // ----- 2b. the agents view agrees with the agent_status view -----
-const AG = require("../hq/agents.js"), agJs = read("hq/agents.js"), agUi = read("hq/agents-ui.js"), agSql = read("supabase/migrations/" + S.files.filter(f => /agents/.test(f))[0]).replace(/--.*$/gm, "");
+const AG = require("../hq/agents.js"), agJs = read("hq/agents.js"), agUi = read("hq/classic/agents-ui.js"), agSql = read("supabase/migrations/" + S.files.filter(f => /agents/.test(f))[0]).replace(/--.*$/gm, "");
 const agHooks = [...new Set([...agUi.matchAll(/q\("(\[data-[\w-]+\])"\)/g)].map(m => m[1].slice(1, -1)))];
 const agSection = html.slice(html.indexOf('<section id="v-agents"'), html.indexOf("<noscript>"));
 ok("every data hook agents-ui queries exists in the agents section (" + agHooks.length + ")", agHooks.length >= 8 && agHooks.every(h => new RegExp(h + "(?=[\\s>=])").test(agSection)), agHooks.filter(h => !new RegExp(h + "(?=[\\s>=])").test(agSection)));
@@ -112,8 +112,8 @@ const example = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(contract)[1]);
 ok("the example in CARD-CONTRACT.md obeys the contract", contractErrors(example).length === 0, contractErrors(example));
 const upsertKeys = [...read("supabase/migrations/" + S.files.filter(f => /revise/.test(f))[0]).matchAll(/p\s*->>?\s*'(\w+)'/g)].map(m => m[1]);
 ok("every field in the contract example is one hq_upsert_card reads", Object.keys(example).every(k => upsertKeys.includes(k)), Object.keys(example).filter(k => !upsertKeys.includes(k)));
-const w = { HQOffline: require("../hq/offline.js") };
-new Function("window", "location", read("hq/demo.js").replace("root.HQ_DEMO = {", "root.HQ_DEMO_CARDS = cards; root.HQ_DEMO = {"))(w, { hostname: "localhost", search: "?demo=1" });
+const w = { HQOffline: require("../hq/classic/offline.js") };
+new Function("window", "location", read("hq/classic/demo.js").replace("root.HQ_DEMO = {", "root.HQ_DEMO_CARDS = cards; root.HQ_DEMO = {"))(w, { hostname: "localhost", search: "?demo=1" });
 const demo = w.HQ_DEMO_CARDS.filter(c => !/^xss:/.test(c.key));
 const bad = demo.map(c => ({ key: c.key, errors: contractErrors(c) })).filter(x => x.errors.length);
 ok("every demo card obeys the contract (" + demo.length + ")", demo.length >= 6 && bad.length === 0, bad);
