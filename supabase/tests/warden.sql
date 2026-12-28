@@ -242,11 +242,18 @@ do $$ declare t timestamptz := current_setting('hq.now')::timestamptz; c record;
   if c.title is distinct from 'beeper has not reported since ' || pg_temp.pt(t - interval '3 hours') then raise exception 'problem_clears_card_updates_quietly: title %', c.title; end if;
   select * into c from public.cards where key = 'warden:agent:cmg';
   if c.status is distinct from 'dismissed' or c.changed is distinct from false then raise exception 'problem_clears_card_updates_quietly: dismissed card is % changed=%', c.status, c.changed; end if;
-  -- The cleared problem coming back is news again.
+  -- The cleared problem flapping back the same day is not news: it stays dismissed, as in 0007.
   insert into public.runs(source, started_at, finished_at, cards_upserted, error) values ('cmg', t, t + interval '1 minute', 0, 'HTTP 500');
   perform public.hq_warden(t + interval '2 minutes');
   select * into c from public.cards where key = 'warden:agent:cmg';
-  if c.status is distinct from 'new' or c.changed is distinct from true then raise exception 'problem_clears_card_updates_quietly: a returning problem stayed hidden: % changed=%', c.status, c.changed; end if;
+  if c.status is distinct from 'dismissed' or c.changed is distinct from false then raise exception 'problem_clears_card_updates_quietly: a flapping problem resurfaced the card: % changed=%', c.status, c.changed; end if;
+  if c.title not like 'cmg: failed on its last run; has not reported since %' then raise exception 'problem_clears_card_updates_quietly: the returning problem is not on the card: %', c.title; end if;
+  -- A kind not seen today is news: the card returns once.
+  perform pg_temp.quiet('cmg', t - interval '10 hours');
+  insert into public.runs(source, started_at, finished_at, cards_upserted, error) values ('cmg', t + interval '2 minutes', t + interval '3 minutes', 0, 'HTTP 500');
+  perform public.hq_warden(t + interval '4 minutes');
+  select * into c from public.cards where key = 'warden:agent:cmg';
+  if c.status is distinct from 'new' or c.changed is distinct from true then raise exception 'problem_clears_card_updates_quietly: a new kind of problem stayed hidden: % changed=% %', c.status, c.changed, c.title; end if;
 end $$;
 
 do $$ declare t timestamptz := current_setting('hq.now')::timestamptz; begin
@@ -265,7 +272,7 @@ do $$ declare t timestamptz := current_setting('hq.now')::timestamptz; c record;
   perform pg_temp.five('beeper', t);
   perform public.hq_warden(t);
   select * into c from public.cards where key = 'warden:agent:beeper';
-  if c.title is null or char_length(c.title) > 140 or c.title not like 'beeper: failed on its last run; started a run that never finished; % and _ more' then
+  if c.title is distinct from 'beeper: failed on its last run; started a run that never finished; has not reported since ' || pg_temp.pt(t - interval '3 hours') || ' and 2 more' then
     raise exception 'six_problems_title_capped_body_complete: five-problem title (%) %', char_length(c.title), c.title; end if;
   if pg_temp.bullets(c.body_md) <> 5 then raise exception 'six_problems_title_capped_body_complete: % bullets for five problems: %', pg_temp.bullets(c.body_md), c.body_md; end if;
   if c.body_md not ilike '%failed on its last run%started a run that never finished%has not reported since%found nothing in its last 3 runs%produced 90 cards in one run%' then
@@ -278,12 +285,16 @@ do $$ declare t timestamptz := current_setting('hq.now')::timestamptz; c record;
     jsonb_build_object('check', 'quiet',   'sentence', 'beeper has found nothing in its last 3 runs', 'phrase', 'found nothing in its last 3 runs', 'detail', 'five', 'score', 0),
     jsonb_build_object('check', 'never',   'sentence', 'beeper is registered but has never reported', 'phrase', 'is registered but has never reported', 'detail', 'three', 'score', 0),
     jsonb_build_object('check', 'hung',    'sentence', 'beeper started a run that never finished', 'phrase', 'started a run that never finished', 'detail', 'two', 'score', 0)), '2026-11-09');
-  if char_length(j ->> 'title') > 140 or (j ->> 'title') not like 'beeper: failed on its last run; started a run that never finished; % and _ more' then
+  if (j ->> 'title') is distinct from 'beeper: failed on its last run; started a run that never finished; is registered but has never reported and 3 more' then
     raise exception 'six_problems_title_capped_body_complete: six-problem title (%) %', char_length(j ->> 'title'), j ->> 'title'; end if;
   if pg_temp.bullets(j ->> 'body_md') <> 6 or (j ->> 'body_md') not like '%one%two%three%four%five%six%' then
     raise exception 'six_problems_title_capped_body_complete: six-problem body %', j ->> 'body_md'; end if;
-  -- " and N more" counts what was cut.
-  if (j ->> 'title') like '%has not reported since%' and (j ->> 'title') not like '% and 2 more' then raise exception 'six_problems_title_capped_body_complete: wrong count in %', j ->> 'title'; end if;
+  -- Under the cap, nothing is cut.
+  j := public.hq_warden_agent_card('b', jsonb_build_array(
+    jsonb_build_object('check', 'quiet', 'sentence', 'b has found nothing in its last 3 runs', 'phrase', 'found nothing in its last 3 runs', 'detail', 'x'),
+    jsonb_build_object('check', 'hung', 'sentence', 'b started a run that never finished', 'phrase', 'started a run that never finished', 'detail', null)), '2026-11-09');
+  if (j ->> 'title') is distinct from 'b: started a run that never finished; found nothing in its last 3 runs' or pg_temp.bullets(j ->> 'body_md') <> 2 then
+    raise exception 'six_problems_title_capped_body_complete: short title or a null detail dropped a bullet: % / %', j ->> 'title', j ->> 'body_md'; end if;
 end $$;
 
 do $$ declare t timestamptz := current_setting('hq.now')::timestamptz; begin
@@ -308,6 +319,10 @@ do $$ declare t timestamptz := current_setting('hq.now')::timestamptz; begin
   perform pg_temp.good_run('beeper', t);
   perform public.hq_warden(t + interval '1 minute');
   if (select score from public.cards where key = 'warden:agent:beeper') is distinct from 5 then raise exception 'score_is_highest_of_problems: after failing cleared it scored %', (select score from public.cards where key = 'warden:agent:beeper'); end if;
+  -- A score that is not a number scores 0 and does not stop the tick.
+  update public.hq_settings set value = value || '{"scores": {"stale": "high", "failing": 7}}' where key = 'warden';
+  perform public.hq_warden(t + interval '90 seconds');
+  if (select score from public.cards where key = 'warden:agent:cmg') is distinct from 0 then raise exception 'score_is_highest_of_problems: a bad score was not 0'; end if;
   -- Without the setting every check scores 0, as every warden card did before.
   update public.hq_settings set value = (select value from warden_cfg) where key = 'warden';
   perform public.hq_warden(t + interval '2 minutes');
@@ -337,6 +352,26 @@ do $$ declare t timestamptz := current_setting('hq.now')::timestamptz; begin
   if (select status from public.cards where key = 'warden:agent:beeper') is distinct from 'snoozed' then raise exception 'snoozed_card_stays_snoozed: card is %', (select status from public.cards where key = 'warden:agent:beeper'); end if;
 end $$;
 
+do $$ declare t timestamptz := current_setting('hq.now')::timestamptz; k text[]; begin
+  if not pg_temp.run_case('old_dismissals_carry_over') then return; end if;
+  -- On the day of the change: what Yitzy dismissed today on an old per-check card stays dismissed.
+  insert into public.cards(key, source, kind, bucket, title, status, fingerprint) values
+    ('warden:stale:beeper', 'warden', 'alert', 'inputs', 'beeper has not reported since Mon 09:00 AM', 'dismissed', 'warden:stale:beeper:2026-11-09'),
+    ('warden:quiet:beeper', 'warden', 'alert', 'inputs', 'beeper has found nothing in its last 3 runs', 'dismissed', 'warden:quiet:beeper:2026-11-09'),
+    ('warden:failing:slack', 'warden', 'alert', 'inputs', 'slack failed on its last run', 'dismissed', 'warden:failing:slack:2026-11-09'),
+    ('warden:stale:cmg', 'warden', 'alert', 'inputs', 'cmg has not reported since Sun 09:00 AM', 'dismissed', 'warden:stale:cmg:2026-11-08');
+  perform pg_temp.stale('beeper', t); perform pg_temp.quiet('beeper', t);   -- both dismissed today: stays dismissed
+  perform pg_temp.failing('slack', t); perform pg_temp.hung('slack', t);    -- hung is new: shows
+  perform pg_temp.stale('cmg', t);                                         -- dismissed yesterday: shows
+  perform public.hq_warden(t);
+  select array_agg(key || '=' || status order by key) into k from public.cards where key like 'warden:agent:%';
+  if k is distinct from array['warden:agent:beeper=dismissed', 'warden:agent:cmg=new', 'warden:agent:slack=new'] then raise exception 'old_dismissals_carry_over: %', k; end if;
+  -- And a new kind of problem still brings the carried card back once.
+  perform pg_temp.failing('beeper', t);
+  perform public.hq_warden(t + interval '1 minute');
+  if (select status || ' ' || changed from public.cards where key = 'warden:agent:beeper') is distinct from 'new true' then raise exception 'old_dismissals_carry_over: the carried card did not return for a new problem'; end if;
+end $$;
+
 -- Scheduling: without pg_cron it says so; with it (two overloads, like the real one) it schedules once.
 do $$ begin
   if public.hq_has_function('cron', 'schedule') then raise exception 'this suite expects a database without pg_cron'; end if;
@@ -360,7 +395,7 @@ do $$ begin if public.hq_schedule_warden() not like 'error:%' then raise excepti
 set local role authenticated;
 select set_config('request.jwt.claims', '{"email":"owner@test.invalid","role":"authenticated"}', true);
 do $$ begin begin perform public.hq_warden(); raise exception 'the browser could run the warden'; exception when insufficient_privilege then null; end; end $$;
-do $$ begin begin perform public.hq_warden_agent_card('x', '[]', 'd'); raise exception 'the browser could run the card builder'; exception when insufficient_privilege then null; end; end $$;
+do $$ begin begin perform public.hq_warden_agent_card('x', '[]', 'd', '{}'); raise exception 'the browser could run the card builder'; exception when insufficient_privilege then null; end; end $$;
 reset role;
 select 'warden ok' as result;
 rollback;

@@ -7,20 +7,21 @@
 -- expiry rule expires them while the per-agent cards appear in the same tick.
 
 -- ---------- the card for one agent, from its problems (pure: no table reads) ----------
--- p_problems: [{check, sentence, phrase, detail, code?, score}], any order. Returns key, title,
--- body_md, score, fingerprint and checks (the sorted check names).
-create function public.hq_warden_agent_card(p_name text, p_problems jsonb, p_day text) returns jsonb
+-- p_problems: [{check, sentence, phrase, detail, code?, score}], any order. p_seen: the checks this
+-- card already carried earlier the same Pacific day. Returns key, title, body_md, score, checks (the
+-- sorted check names now) and seen and fingerprint (from every check seen today, now included).
+create function public.hq_warden_agent_card(p_name text, p_problems jsonb, p_day text, p_seen text[] default '{}') returns jsonb
 language plpgsql immutable set search_path = '' as $$
 declare
   ord constant text[] := array['failing', 'hung', 'never', 'stale', 'quiet', 'spike'];
-  ps text[]; sentences text[]; bullets text[]; checks text[]; score numeric;
+  ps text[]; sentences text[]; bullets text[]; checks text[]; seen text[]; score numeric;
   n int; k int; title text; suffix text;
 begin
   select array_agg(p ->> 'phrase' order by array_position(ord, p ->> 'check')),
          array_agg(p ->> 'sentence' order by array_position(ord, p ->> 'check')),
          -- One line per bullet: the page's Markdown keeps a list item to one line, and a code
          -- block (the failing run's error) sits right under its bullet.
-         array_agg('- **' || upper(left(p ->> 'phrase', 1)) || substr(p ->> 'phrase', 2) || '.** ' || (p ->> 'detail')
+         array_agg('- **' || upper(left(p ->> 'phrase', 1)) || substr(p ->> 'phrase', 2) || '.** ' || coalesce(p ->> 'detail', '')
                    || coalesce(E'\n```\n' || (p ->> 'code') || E'\n```', '')
                    order by array_position(ord, p ->> 'check')),
          array_agg(p ->> 'check' order by p ->> 'check'),
@@ -28,6 +29,7 @@ begin
     into ps, sentences, bullets, checks, score
     from jsonb_array_elements(p_problems) p;
   n := coalesce(array_length(ps, 1), 0);
+  select coalesce(array_agg(distinct x order by x), '{}') into seen from unnest(coalesce(p_seen, '{}') || checks) x;
 
   if n = 1 then
     title := left(sentences[1], 300);                         -- today's sentence, as 0007 wrote it
@@ -54,12 +56,15 @@ begin
     'body_md', array_to_string(bullets, E'\n'),
     'score', score,
     'checks', to_jsonb(checks),
-    -- The sorted set of checks plus what every check put in its fingerprint before (its key and
-    -- the Pacific day): a dismissed card stays dismissed while the same problems hold that day,
-    -- and returns once when a new kind of problem joins (D-024) or the next day.
-    'fingerprint', 'warden:agent:' || p_name || ':' || array_to_string(checks, ',') || ':' || p_day);
+    'seen', to_jsonb(seen),
+    -- The sorted set of checks plus what every check put in its fingerprint before (its key and the
+    -- Pacific day). The set is every check seen on this card today, so a problem that clears leaves
+    -- the fingerprint as it was (the card updates quietly), a problem that flaps back the same day
+    -- stays dismissed as it did in 0007, and a new kind of problem changes it: the card returns once
+    -- (D-024). The next day it starts again from the problems that hold.
+    'fingerprint', 'warden:agent:' || p_name || ':' || array_to_string(seen, ',') || ':' || p_day);
 end $$;
-revoke all on function public.hq_warden_agent_card(text, jsonb, text) from public, anon, authenticated, service_role;
+revoke all on function public.hq_warden_agent_card(text, jsonb, text, text[]) from public, anon, authenticated, service_role;
 
 -- ---------- the warden ----------
 create or replace function public.hq_warden(p_now timestamptz default now()) returns int
@@ -77,7 +82,7 @@ declare
   -- A per-check score boost, {"stale": 3, ...}. Absent, every check scores 0, as every warden card did before.
   scores         jsonb := coalesce(cfg -> 'scores', '{}'::jsonb);
   day            text := to_char(p_now at time zone 'America/Los_Angeles', 'YYYY-MM-DD');
-  f record; ag record; card jsonb; old_fp text; old_raw jsonb; quiet boolean;
+  f record; ag record; card jsonb; old_fp text; m text[]; carried boolean;
   n int := 0; keys text[] := '{}'; started timestamptz := clock_timestamp();
 begin
   -- ---- per agent: the six checks of 0007, same conditions, grouped into one card per agent ----
@@ -130,21 +135,30 @@ begin
        where l.cards_upserted >= spike_min and h.c >= spike_hist and l.cards_upserted > greatest(h.med, 1) * spike_factor
     )
     select agent, jsonb_agg(jsonb_build_object('check', chk, 'phrase', phrase, 'sentence', agent || ' ' || tail, 'detail', detail,
-                                               'code', code, 'score', coalesce((scores ->> chk)::numeric, 0))) as problems
+                                               'code', code,
+                                               'score', case when jsonb_typeof(scores -> chk) = 'number' then (scores ->> chk)::numeric else 0 end)) as problems
       from problems group by agent order by agent
   loop
-    card := public.hq_warden_agent_card(ag.agent, ag.problems, day);
-    select c.fingerprint, c.raw into old_fp, old_raw from public.cards c where c.key = card ->> 'key';
-    -- A problem that cleared while others remain is not news: same day, and every check now on
-    -- the card was already on it. The card updates without resurfacing or being marked changed.
-    quiet := coalesce(old_fp is distinct from (card ->> 'fingerprint') and old_raw ->> 'day' = day
-                      and coalesce(old_raw -> 'checks', '[]'::jsonb) @> (card -> 'checks'), false);
+    -- The checks this card carried earlier today are the middle of its fingerprint (the name may hold
+    -- colons, so read from the end). The fingerprint, not raw, because hq_upsert_card keeps it
+    -- current even while a card is revising.
+    select c.fingerprint into old_fp from public.cards c where c.key = 'warden:agent:' || ag.agent;
+    m := regexp_match(old_fp, ':([a-z,]*):([0-9]{4}-[0-9]{2}-[0-9]{2})$');
+    card := public.hq_warden_agent_card(ag.agent, ag.problems, day,
+                                        case when m[2] = day then string_to_array(m[1], ',') else '{}' end);
+    -- Moving from 0007's keys: a problem Yitzy already dismissed today on its old per-check card
+    -- stays dismissed on the new card. Only a brand new card on the day of the change can match.
+    carried := old_fp is null and not exists (
+      select 1 from jsonb_array_elements_text(card -> 'checks') chk
+       where not exists (select 1 from public.cards o
+                          where o.key = 'warden:' || chk || ':' || ag.agent and o.status = 'dismissed'
+                            and o.fingerprint = 'warden:' || chk || ':' || ag.agent || ':' || day));
     perform public.hq_upsert_card(jsonb_build_object(
       'key', card ->> 'key', 'source', 'warden', 'bucket', 'inputs', 'kind', 'alert',
       'title', card ->> 'title', 'body_md', card ->> 'body_md', 'score', (card ->> 'score')::numeric,
-      'fingerprint', case when quiet then old_fp else card ->> 'fingerprint' end,
-      'raw', jsonb_build_object('checks', card -> 'checks', 'day', day)));
-    if quiet then update public.cards set fingerprint = card ->> 'fingerprint' where key = card ->> 'key'; end if;
+      'fingerprint', card ->> 'fingerprint',
+      'raw', jsonb_build_object('checks', card -> 'checks', 'seen', card -> 'seen', 'day', day)));
+    if carried then update public.cards set status = 'dismissed' where key = card ->> 'key'; end if;
     -- A problem that was fixed and came back the same day must be seen again.
     update public.cards set status = 'new', changed = true, changed_at = now() where key = card ->> 'key' and status = 'expired';
     keys := keys || (card ->> 'key'); n := n + 1;
