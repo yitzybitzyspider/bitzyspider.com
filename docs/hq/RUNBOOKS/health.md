@@ -61,7 +61,7 @@ hq health --pull
 
 The one failure it handles: if the token is missing, refused, and cannot be refreshed, the run prints `health: Oura sign-in is missing or was refused. Run: python -m collectors.health login ...` and exits non-zero. Run the login again (step 4 above or the command under it). Refresh tokens are single use: every refresh writes the new pair back to `.env` at once, so a copy of an old `.env` from a backup will not sign in.
 
-## Load the schedule (not done yet)
+## Load the schedule (loaded on the Mac 2026-12-28)
 
 1. Fill `__HOME__` and `__REPO__` in `collectors/health/com.yitzy.hq-health.plist.template`, save it as `~/Library/LaunchAgents/com.yitzy.hq-health.plist`.
 2. `mkdir -p ~/Library/Logs/hq && launchctl load ~/Library/LaunchAgents/com.yitzy.hq-health.plist`

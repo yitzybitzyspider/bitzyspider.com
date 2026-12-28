@@ -482,4 +482,6 @@ What changed. Yitzy signed in to Oura from this Mac and the first live pull ran.
 
 Verified. Live: the login printed that the token pair was saved and the access token lasts 720 hours; `hq health --pull` printed "pulled 14 days (2026-12-15 to 2026-12-28), 14 changed", and six of the seven week rows held all five numbers, 2026-12-28 being all gaps before the ring synced. After the fix, the same file prints "night of 2026-12-27" with all four marks. Agents suite: `pytest tests/test_health.py` 19 passed (the new case `test_last_night_skips_unsynced_today` failed before the fix), `pytest` 479 passed, 3 skipped. `scripts/hq/test.sh` here (result in the pull request).
 
-Not verified. A token refresh against live Oura (the token lasts 30 days), and the launchd job, which is still not loaded.
+Then the launchd job was loaded (`com.yitzy.hq-health`, 09:30 daily, through launchd-runner) and kickstarted: exit 0, an empty err log, and `pulled 14 days (2026-12-15 to 2026-12-28), 2 changed` in the out log. The Ops Registry row says loaded.
+
+Not verified. A token refresh against live Oura (the token lasts 30 days), a scheduled 09:30 run, and the `health` run on the Agents view (the job took the recording path, but the view was not looked at).
