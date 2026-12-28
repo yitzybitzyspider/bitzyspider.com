@@ -509,3 +509,11 @@ What changed. bitzy-hq-agents: the `beeper_dump` test fixture stubs `load_env` a
 Verified. With the guard removed, the new test fails. `pytest` on the branch: 504 passed, 3 skipped. The restored vault files match the data folder byte for byte.
 
 Not verified. Whether iCloud carried the 10:19 test copies to the phone before the restore; the restored files are the newer ones either way.
+
+## 2026-12-28 20:00  Beeper sign-in: real expiry recorded, zone mistake corrected  (author: Claude Code on Opus 5.5, worker session, refs: #165, F-063, #173, #174)
+
+What changed. The runbook's line on the current token now gives the expiry Beeper itself returned at Yitzy's re-login (`2027-01-27T15:24:46Z`) instead of the hand-set estimate, and says the "Expires in" choice has not been observed. F-063 corrects the time zone in D-097 point 11 and the earlier dev log entry. Filed #173 (HQ follows the Mac's zone) and #174 (warden and push follow it, heavy lane), both queued.
+
+Verified. The new login printed the saved expiry and scope `read write`; `.env` holds exactly one `BEEPER_TOKEN_EXPIRES_AT`, matching it. The scheduled run at 10:28 Eastern on the new code wrote a normal run line and nothing to the error log. `scripts/hq/test.sh` (result in the pull request).
+
+Not verified. What Beeper's approval dialog showed; whether the next scheduled run files the slow-chat card for Consortium 28 (two timed-out runs recorded so far, three file it).
