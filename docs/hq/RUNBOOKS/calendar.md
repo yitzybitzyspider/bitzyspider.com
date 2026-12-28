@@ -1,6 +1,6 @@
 # Runbook: unified calendar (`hq calendar`)
 
-What it is: one list of the next 30 days across every calendar feed and the HQ cards that have a due date, with the things not to miss marked. Read only, on demand, not scheduled. Code in the private repo `bitzy-hq-agents`, folder `collectors/calendar/`. Issue #150, decisions D-086 to D-088, findings F-040 to F-042.
+What it is: one list of the next 30 days across every calendar feed and the HQ cards that have a due date, with the things not to miss marked. Read only, on demand, not scheduled. Code in the private repo `bitzy-hq-agents`, folder `collectors/calendar/`. Issue #150, decisions D-082 to D-084, findings F-037 to F-039.
 
 ## Where things live
 
@@ -34,8 +34,8 @@ The address is a secret: anyone holding it can read the calendar. It never goes 
 
 ## What gets dropped or folded
 
-- Dropped: cancelled events, events whose description carries `[AUTO-SYNC-BUSY]`, and events the calendar's owner declined. The owner is the calendar's name when Google names it by the address, otherwise the attendee on most of the feed's events (D-088).
-- Folded into one line: the same title on the same day at the same time (an event on two calendars), the same title where one is all day, and an all-day entry with a timed entry sharing its first word ("Mckinsey Interview" all day folds into "McKinsey Interviews" 8 to 4). The timed one is kept and every calendar is listed. Same title at different times stays apart (three interview rounds are three lines, D-088).
+- Dropped: cancelled events, events whose description carries `[AUTO-SYNC-BUSY]`, and events the calendar's owner declined. The owner is the calendar's name when Google names it by the address, otherwise the attendee on most of the feed's events (D-084).
+- Folded into one line: the same title on the same day at the same time (an event on two calendars), the same title where one is all day, and an all-day entry with a timed entry sharing its first word ("Mckinsey Interview" all day folds into "McKinsey Interviews" 8 to 4). The timed one is kept and every calendar is listed. Same title at different times stays apart (three interview rounds are three lines, D-084).
 
 ## Moving it to the other computer
 

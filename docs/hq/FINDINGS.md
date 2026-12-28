@@ -132,14 +132,14 @@ F-035 The first chain test (PR #143) drove a copy of the page's flow, and the co
 
 F-036 Breaking `flow.js` so the card is taken off the table before its exit is drawn first passed the chain test: the recorder logged that the leave hook ran, not what the table held when it ran. Recording the count at that moment caught it. Rule: a recording fake records the state each hook sees when it is called, not only that the call happened and in what order.
 
-## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #150, D-086)
+## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #150, D-082)
 
-F-040 The Berkeley line in the haas-sync `calendars.env` is `CAL_BERKELEY=` with nothing after it; only Personal and Prospect hold an address. The issue was written as if all three did. The haas-sync agenda silently skips a line without an address, so nothing showed the gap. Rule: a configured feed with no address is reported as not loading, by name, every run (D-088 (5)), and Yitzy pastes the Berkeley secret address into that line.
+F-037 The Berkeley line in the haas-sync `calendars.env` is `CAL_BERKELEY=` with nothing after it; only Personal and Prospect hold an address. The issue was written as if all three did. The haas-sync agenda silently skips a line without an address, so nothing showed the gap. Rule: a configured feed with no address is reported as not loading, by name, every run (D-084 (5)), and Yitzy pastes the Berkeley secret address into that line.
 
-## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #150, D-087)
+## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #150, D-083)
 
-F-041 The settled 7-day word window and the acceptance criterion disagreed on the day of the build: on 2026-12-28 the interviews and the Jan 8 flight the criterion names were 8 to 11 days out, so the settled rule would not have marked them. Rule: when an issue names real dated examples, compute them against the build date before trusting a numeric threshold; the examples win and the number is recorded as changed.
+F-038 The settled 7-day word window and the acceptance criterion disagreed on the day of the build: on 2026-12-28 the interviews and the Jan 8 flight the criterion names were 8 to 11 days out, so the settled rule would not have marked them. Rule: when an issue names real dated examples, compute them against the build date before trusting a numeric threshold; the examples win and the number is recorded as changed.
 
-## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #150, D-088)
+## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #150, D-084)
 
-F-042 The live Personal calendar holds three Bain interview rounds on Jan 7 with the identical title at 08:30, 09:10 and 09:50, plus an all-day "Bain Interview". The settled merge rule (same title, same day) would have folded the three rounds into one line. Rule: a duplicate test for calendar entries compares start times, not only titles and days.
+F-039 The live Personal calendar holds three Bain interview rounds on Jan 7 with the identical title at 08:30, 09:10 and 09:50, plus an all-day "Bain Interview". The settled merge rule (same title, same day) would have folded the three rounds into one line. Rule: a duplicate test for calendar entries compares start times, not only titles and days.
