@@ -26,7 +26,7 @@ Oura retired personal access tokens in December 2025 (its API docs say they "are
 2. It opens https://developer.ouraring.com/applications (Oura's new portal; the old cloud.ouraring.com page only edits apps made before October 2025). Choose Create New, with:
    - Name: `HQ health`
    - Contact email: yours. Website: `https://bitzyspider.com`. Privacy Policy: `https://bitzyspider.com/privacy.html`. Terms of Service: `https://bitzyspider.com/terms.html`
-   - Redirect URI, exactly: `http://localhost:8765/callback`
+   - Redirect URI, exactly: `http://localhost:8766/callback` (not 8765: the CMG Review Hub holds that port on the Mac)
    - Scopes: tick them all. Copy the Client Secret straight into the wizard: if it ever lands in a chat or a screenshot, press Reset Secret on the application page first (F-051).
    - The sign-in names no scope, so Oura's consent page asks for everything the application allows (D-093). Tick the Oura API Agreement.
 3. Paste the Client ID and Client Secret into the wizard (input hidden). They go into the agents repo's `.env` and nowhere else.
@@ -38,7 +38,7 @@ Without the wizard, after the two client values are in `.env`:
 cd ~/Documents/GitHub/bitzy-hq-agents && .venv/bin/python -m collectors.health login
 ```
 
-If the login stops at Oura with a redirect error, Oura did not accept the localhost address (its docs do not say whether it does). Register `http://127.0.0.1:8765/callback` instead, put `OURA_REDIRECT_URI=http://127.0.0.1:8765/callback` in `.env`, and run the login again.
+If the login stops at Oura with a redirect error, Oura did not accept the localhost address (its docs do not say whether it does). Register `http://127.0.0.1:8766/callback` instead, put `OURA_REDIRECT_URI=http://127.0.0.1:8766/callback` in `.env`, and run the login again.
 
 ## Run it
 
@@ -52,7 +52,7 @@ hq health --pull
 
 `hq health` reads the file only. `--pull` asks Oura for the last 14 days first and upserts them by date; a second pull the same morning changes nothing but `pulled_at`. Reading the output:
 
-- "Last night" is the latest date in the file. Sleep, readiness and HRV are that night's; steps are the day before, because the morning's own count is still partial at 09:30.
+- "Last night" is the latest date with a sleep, readiness or HRV value, so a morning before the ring has synced shows the night before; the table still ends today, with today as a gap until the ring syncs (open the Oura app, then `hq health --pull`). Sleep, readiness and HRV are that night's; steps are the day before, because the morning's own count is still partial at 09:30.
 - Each number gets `up`, `down` or `level` against the median of the prior 30 days in the file; within 5 percent is level. With fewer than 7 earlier days holding that number, there is no mark, and a line says so.
 - Sleep minutes and HRV come only from Oura's `long_sleep` periods, so a nap never counts as the night. A night split into two long sleeps sums the minutes and takes HRV from the longer part.
 - A night with no ring data is a row of `·` (a gap), never zero.
