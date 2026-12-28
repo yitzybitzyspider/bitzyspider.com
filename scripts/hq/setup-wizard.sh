@@ -185,7 +185,7 @@ finish() {
 # straight from hidden input into GitHub Actions secrets on the private agents repo.
 # ══════════════════════════════════════════════════════════════════════════
 
-TOTAL_STAGES=10
+TOTAL_STAGES=11
 REF="rdtvwvylmkxpdbbnsmuu"
 SUPA_URL="https://${REF}.supabase.co"
 AGENTS_REPO="yitzybitzyspider/bitzy-hq-agents"
@@ -383,6 +383,43 @@ if [[ -x "$AGENTS_DIR/.venv/bin/python" ]]; then
   fi
 else
   SKIPPED+=("Set up the agents venv in ${AGENTS_DIR}, then rerun for the Beeper login")
+fi
+pause
+
+stage "Oura: register HQ and sign in (health feed, #151)"
+say "The health feed reads your sleep, readiness, HRV and steps from Oura once a day into a file on this Mac."
+say "Oura retired personal tokens, so HQ needs an application of its own. Read only; nothing is ever written to Oura."
+if [[ -x "$AGENTS_DIR/.venv/bin/python" ]]; then
+  open_url "https://cloud.ouraring.com/oauth/applications"
+  step "Sign in to Oura if asked, then create a new application."
+  step "Name: HQ health. Website: https://bitzyspider.com. Description: personal dashboard, one user."
+  step "Redirect URI, exactly: http://localhost:8765/callback"
+  step "Scopes: daily, heartrate, personal. Save, then copy the Client ID and the Client Secret."
+  note "I could not see this form before building it: if it also asks for privacy or terms links, https://bitzyspider.com/privacy.html is the site's own page."
+  ENV_FILE="$AGENTS_DIR/.env"
+  ask_secret OURA_CLIENT_ID "Paste the Client ID (input hidden):"
+  ask_secret OURA_CLIENT_SECRET "Paste the Client Secret (input hidden):"
+  if [[ -n "${OURA_CLIENT_ID}" && -n "${OURA_CLIENT_SECRET}" ]]; then
+    write_env OURA_CLIENT_ID "$OURA_CLIENT_ID"
+    write_env OURA_CLIENT_SECRET "$OURA_CLIENT_SECRET"
+    chmod 600 "$ENV_FILE"
+    if confirm "Sign in to Oura now? (opens Oura's consent page, then pulls the last 14 days)"; then
+      if (cd "$AGENTS_DIR" && .venv/bin/python -m collectors.health login && .venv/bin/hq health --pull); then
+        say "Look at the four numbers above: are they the ones you want to see each morning?"
+      else
+        SKIPPED+=("Oura sign-in did not finish: cd ${AGENTS_DIR} && .venv/bin/python -m collectors.health login")
+        warn "The sign-in did not finish. If Oura showed a redirect error, see the runbook health.md."
+      fi
+    else
+      SKIPPED+=("Oura sign-in: cd ${AGENTS_DIR} && .venv/bin/python -m collectors.health login")
+    fi
+  else
+    SKIPPED+=("Oura client id and secret (health feed)")
+    warn "Nothing pasted; skipped."
+  fi
+  unset OURA_CLIENT_ID OURA_CLIENT_SECRET
+else
+  SKIPPED+=("Set up the agents venv in ${AGENTS_DIR}, then rerun for the Oura sign-in")
 fi
 pause
 
