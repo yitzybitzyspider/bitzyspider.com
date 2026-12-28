@@ -1,4 +1,4 @@
--- One warden card per agent (#158). Decisions: D-015, D-047, D-024, and the #158 entry.
+-- One warden card per agent (#158). Decisions: D-015, D-024, D-047, D-093, D-094.
 -- What the warden checks, and when, is exactly 0007: the same six per-agent checks with the same
 -- thresholds, and the same three whole-system alerts with their old keys, titles and behavior.
 -- Only how the per-agent findings become cards changes: every problem an agent has lands on one

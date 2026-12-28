@@ -23,11 +23,11 @@ Oura retired personal access tokens in December 2025 (its API docs say they "are
    bash scripts/hq/setup-wizard.sh
    ```
 
-2. It opens https://cloud.ouraring.com/oauth/applications. Create an application with:
+2. It opens https://developer.ouraring.com/applications (Oura's new portal; the old cloud.ouraring.com page only edits apps made before October 2025). Choose Create New, with:
    - Name: `HQ health`
-   - Website: `https://bitzyspider.com` (privacy link if asked: `https://bitzyspider.com/privacy.html`)
+   - Contact email: yours. Website: `https://bitzyspider.com`. Privacy Policy: `https://bitzyspider.com/privacy.html`. Terms of Service: `https://bitzyspider.com/terms.html`
    - Redirect URI, exactly: `http://localhost:8765/callback`
-   - Scopes: `daily`, `heartrate`, `personal`
+   - Scopes: at least `daily`, `heartrate`, `personal` (the feed asks only for these three at sign-in; ticking more on the app does no harm). Tick the Oura API Agreement.
 3. Paste the Client ID and Client Secret into the wizard (input hidden). They go into the agents repo's `.env` and nowhere else.
 4. Say yes to "Sign in to Oura now?". Oura's own consent page opens; approve it. The callback on this Mac catches the approval and saves the token pair. Then it pulls the last 14 days and prints the vitals.
 
