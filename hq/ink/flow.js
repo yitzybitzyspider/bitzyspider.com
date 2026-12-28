@@ -16,7 +16,7 @@
     var paused = o.paused || function () { return false; }, hidden = o.hidden || function () { return false; };
     var s = { decks: M.group([]), agents: [], figs: [], open: null, api: null, dec: null, mode: "", settling: false, pending: false,
       stale: false, line: "", notice: "", state: "", sig: "", gate: "" };
-    var stops = [], bootEnv = null, booting = false;
+    var stops = [], bootEnv = null, booting = false, gen = 0;   // gen: bumped at sign-out, so work begun before it is dropped
     function hook(name) { var f = v[name]; return f ? f.apply(null, Array.prototype.slice.call(arguments, 1)) : undefined; }
 
     function waiting() { return M.count(s.decks); }
@@ -56,11 +56,13 @@
     async function refresh() {
       if (!s.api) return;
       if (s.settling || paused()) { s.pending = true; return; }
+      var mine = gen;
       try {
         var r = await Promise.all([s.api.deck(), s.api.agents()]);
+        if (mine !== gen) return;                  // signed out while it was on its way: keep nothing
         if (s.settling) { s.pending = true; return; }
         apply(r[0], r[1]); s.stale = false; hook("stale", false);
-      } catch (e) { s.stale = true; hook("stale", true); }
+      } catch (e) { if (mine === gen) { s.stale = true; hook("stale", true); } }
     }
     function flush() { if (s.pending && !s.settling) { s.pending = false; return refresh(); } }
 
@@ -70,7 +72,8 @@
       if (!hit || !s.dec || s.dec.busy() || s.settling) return;
       var card = hit.card;
       setLine(""); hook("busy", true); s.settling = true;
-      var res = await s.dec.decide(card, verb, note);
+      var mine = gen, res = await s.dec.decide(card, verb, note);
+      if (mine !== gen) return;                    // signed out while it was on its way: open nothing next
       if (!res.ok) {
         s.settling = false; hook("busy", false);
         if (res.handled) { await handledElsewhere(res.line); return; }
@@ -79,9 +82,11 @@
       }
       var at = M.find(s.decks, card.key) || hit, d = at.d, i = at.i, di = s.decks.indexOf(d);
       await hook("leave", card, verb);
+      if (mine !== gen) return;
       d.cards.splice(i, 1); s.open = null; hook("left", card);
       var next = M.nextCard(s.decks, di, i);
       await hook("settle", next);
+      if (mine !== gen) return;
       if (next != null) show(next); else hook("empty");
       s.settling = false; s.pending = true; await flush();
     }
@@ -109,18 +114,20 @@
     // agents, and show the sign-in line. Only a live page can sign out; sample data has no session.
     function signedOut() {
       if (s.mode !== "live") return false;
+      gen++;
       stops.forEach(function (f) { f(); }); stops = [];
       if (s.open != null) close();
       s.api = null; s.dec = null; s.mode = ""; s.decks = M.group([]); s.agents = []; s.figs = []; s.sig = "";
       s.stale = false; s.pending = false; s.settling = false; s.state = ""; s.gate = "signin";
-      hook("stale", false); hook("cast"); hook("field"); hook("table");
+      hook("busy", false); hook("stale", false); hook("cast"); hook("field"); hook("table");
       if (bootEnv) bootEnv.signin("signin");
       return true;
     }
     // Signed in on another tab while this one shows the sign-in line: boot again, out of the auth callback.
     function signedIn() {
       if (!s.gate || booting || !bootEnv) return false;
-      timer.set(function () { return boot(bootEnv); }, 0);
+      booting = true;                              // a second SIGNED_IN before the timer runs starts nothing more
+      timer.set(function () { booting = false; return boot(bootEnv); }, 0);
       return true;
     }
     function auth(event) { return event === "SIGNED_OUT" ? signedOut() : event === "SIGNED_IN" ? signedIn() : false; }

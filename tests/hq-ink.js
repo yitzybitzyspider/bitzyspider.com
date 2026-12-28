@@ -218,7 +218,7 @@ ok("decide: P0003 means the card was already handled", handled.handled === true 
 sb = fakeSb(); dec = ST.Decider(ST.Store(sb, clock));
 const e1 = await dec.decide({ id: 54 }, "back", "  "), e2 = await dec.decide({ id: 55, kind: "batch", batch: true }, "approve"), e3 = await dec.decide({ id: 56 }, "approve");
 ok("decide: an empty note and a batch approve make no call; a bare card's approve still calls hq_swipe", e1.line === "Write a note first" && e2.line === "Choose rows on the deck" && e3.ok && rpcs(sb).length === 1 && rpcs(sb)[0].rpc === "hq_swipe", rpcs(sb));
-ok("decide: the page waits for the answer before the card leaves (not optimistic)", /var res = await s\.dec\.decide\(card, verb, note\);\s*if \(!res\.ok\)/.test(flowJs) && flowJs.indexOf("d.cards.splice(i, 1)") > flowJs.indexOf("await s.dec.decide("));
+ok("decide: the page waits for the answer before the card leaves (not optimistic)", /var mine = gen, res = await s\.dec\.decide\(card, verb, note\);\s*if \(mine !== gen\) return;[^\n]*\n\s*if \(!res\.ok\)/.test(flowJs) && flowJs.indexOf("d.cards.splice(i, 1)") > flowJs.indexOf("await s.dec.decide("));
 
 // ---------------- next card (choice 10) ----------------
 const mk = (deck, n, from) => { const out = []; for (let i = 0; i < n; i++) out.push({ id: from + i, deck, key: String(from + i) }); return out; };
@@ -258,6 +258,12 @@ ok("signed_out_shows_sign_in_and_calls_nothing: no session shows the sign-in lin
 out = fakeSb({ rpc: n => ({ data: n === "hq_is_owner" ? false : null, error: null }) }); e = envOf(out); await ST.boot(e.env);
 ok("not_owner_shows_sign_in: someone else is shown the not-yours line and signed out; only hq_is_owner is asked, nothing is read",
   e.seen.signin === "denied" && !e.seen.ready && reads(out).length === 0 && JSON.stringify(out.calls.map(c => c.rpc || c.auth)) === JSON.stringify(["hq_is_owner", "signOut"]), out.calls);
+{
+  const offline = fakeSb({ rpc: () => ({ data: false, error: null }) }); const scopes = [];
+  offline.auth.signOut = async o => { scopes.push(o ? o.scope : "global"); return scopes.length === 1 ? { error: { message: "Failed to fetch" } } : { error: null }; };
+  const x = envOf(offline); await ST.boot(x.env);
+  ok("not_owner_shows_sign_in: if the server cannot be reached, the session is still dropped on this device", x.seen.signin === "denied" && scopes.join() === "global,local", scopes);
+}
 out = fakeSb({ rpc: () => ({ data: "true", error: null }) }); e = envOf(out); await ST.boot(e.env);
 ok("not_owner_shows_sign_in: a truthy answer that is not true is not the owner", e.seen.signin === "denied" && !e.seen.ready && reads(out).length === 0);
 ok("not_owner_shows_sign_in: the not-yours words are the old page's, word for word",

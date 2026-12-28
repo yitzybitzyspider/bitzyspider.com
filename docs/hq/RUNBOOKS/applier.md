@@ -26,7 +26,7 @@ A posting behind a login or drawn by JavaScript: paste it into a file and pass b
 .venv/bin/python -m applier prepare --text-file posting.txt --url "https://..." --company "Acme" --role "Chief of Staff"
 ```
 
-Then look at the card on /hq. Approve means "the packet is good" and nothing else. Open the Word file in Google Docs or Word, check it is one page, and submit the application yourself at the posting link. To change wording, send the card back with a note (that rewrites the card text, not the Word file; run `prepare` again for a new file).
+Then look at the card on /hq (the table on the field). Approve means "the packet is good" and nothing else. Open the Word file in Google Docs or Word, check it is one page, and submit the application yourself at the posting link. To change wording, send the card back with a note (that rewrites the card text, not the Word file; run `prepare` again for a new file).
 
 ## The three drafters
 
@@ -63,7 +63,7 @@ Nothing in the code names a folder on the Mac. Copy the Resume System folder (it
 | Card says a drafted bullet was refused | the guard found a number, name or acronym that is not in the story bank | if it is true, add it to `stories.js` first, then run again |
 | `the draft still fails the fact guard after repair` | no approved bullet was left to fall back on | run with `--drafter pool` to see what the pool holds |
 | Resume spills to a second page in Google Docs | the estimate is arithmetic and the calibration is off | raise `APPLIER_HEADROOM_LINES` by one and run again |
-| `applier` shows as off on the Agents view and the card is only on disk | it was switched off in HQ | switch it on, then `python -m applier push` |
+| `applier` shows as off on the Agents view (/hq/classic/) and the card is only on disk | it was switched off in HQ | switch it on, then `python -m applier push` |
 
 ## Known gaps
 

@@ -441,6 +441,22 @@ await guard("chain 12: signing out returns to the sign-in line, not a blank page
   ok("chain 12: signed in again elsewhere, the field comes back from the line by itself",
     again === true && P.MODE === "live" && P.readyCount === 2 && c.filter(x => x.rpc).map(rpcText).join() === "hq_is_owner {} -> true" && reads(c) === "agent_status,today_deck" && sb.S.channels === 1 && P.redirect === null,
     { mode: P.MODE, ready: P.readyCount, calls: c.map(x => x.rpc || x.from) });
+  // A refresh already on its way when he signs out keeps nothing when it lands (independent review of #172).
+  sb.db.cards.push({ id: 8, bucket: "inputs", kind: "fyi", source: "haas-sync", title: "Room change", status: "new", created_at: iso(1) });
+  const flying = P.F.refresh(); sb.S.session = null; P.auth("SIGNED_OUT"); await flying; await settle();
+  ok("chain 12: a refresh still on its way at sign-out puts nothing back on the table",
+    P.signin === "signin" && P.waiting() === 0 && P.AGENTS.length === 0 && P.MODE === "" && P.V.stale === false && T.pending() === 0, { waiting: P.waiting(), agents: P.AGENTS.length });
+  // Two SIGNED_IN events before the deferred boot runs (supabase-js can send two) boot the page once.
+  sb.S.session = { user: { id: "yitzy" } }; since();
+  const first = P.auth("SIGNED_IN"), second = P.auth("SIGNED_IN"); await T.advance(0); c = since();
+  ok("chain 12: two SIGNED_IN events in a row boot the page once: one owner check, one channel, one set of polls",
+    first === true && second === false && P.readyCount === 3 && c.filter(x => x.rpc).length === 1 && sb.S.channels === 1 && T.pending() === 2, { first, second, ready: P.readyCount, rpcs: c.filter(x => x.rpc).length, channels: sb.S.channels, pending: T.pending() });
+  // A decision on its way at sign-out: the database still records it, but the page draws nothing after.
+  P.showCard(8); const hooksAt = P.V.hooks.length;
+  const deciding = P.decide("approve"); sb.S.session = null; P.auth("SIGNED_OUT"); await deciding; await settle();
+  const drawnAfter = P.V.hooks.slice(hooksAt).filter(h => /^(leave|left|settle|empty)$/.test(h));
+  ok("chain 12: a decision on its way at sign-out draws nothing afterwards and opens no next card",
+    drawnAfter.length === 0 && P.openCard === null && P.signin === "signin" && sb.db.cards.find(x => x.id === 8).status === "done" && T.pending() === 0, { drawnAfter, open: P.openCard });
 });
 
 // ---------------- the fake keeps the real rules (else the chain proves nothing) ----------------

@@ -25,7 +25,7 @@ Yitzy can run HQ work through one Claude session using the `router` skill. It st
 
 ## Report in while you work (D-051)
 
-Yitzy watches the Agents view on /hq to see who is doing what. If your work runs inside `hq_heartbeat.run(...)`, pass `kind` and `title` and you are done. If it does not (Grok, Instinct, Muse, a Claude Code session, anything by hand), ping from the `bitzy-hq-agents` checkout:
+Yitzy watches the field on /hq (and the Agents view on /hq/classic/) to see who is doing what. If your work runs inside `hq_heartbeat.run(...)`, pass `kind` and `title` and you are done. If it does not (Grok, Instinct, Muse, a Claude Code session, anything by hand), ping from the `bitzy-hq-agents` checkout:
 
 ```bash
 hq agent-ping grok --kind worker --title "Grok research" --status start

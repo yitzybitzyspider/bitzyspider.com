@@ -53,7 +53,9 @@
     var own = await sb.rpc("hq_is_owner");
     if (own.error) return { error: own.error.message || "Could not check who you are." };
     if (own.data === true) return { ok: true };
-    try { await sb.auth.signOut(); } catch (e) { /* the denied line shows either way, and nothing is read */ }
+    // Drop the session as hq/auth.js does; if the server cannot be reached, drop it on this device at least.
+    var out = null; try { out = await sb.auth.signOut(); } catch (e) { out = { error: e }; }
+    if (out && out.error) { try { await sb.auth.signOut({ scope: "local" }); } catch (e) { /* the denied line shows either way */ } }
     return { signin: "denied" };
   }
   // Google sign-in through hq/auth.js's fixed return address: always /hq/ on this origin (D-017).

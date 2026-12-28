@@ -34,7 +34,7 @@ If the session lands on the CalNet page it runs `finish --needs-login` (sign-in 
 | What the scout found | `<CMG_HOME>/data/state.json` |
 | The cards as last written | `<data folder>/cmg/cards.json` in the agents checkout, with `sent_to_hq` true or false |
 | Scout problems and lessons | `<CMG_HOME>/FINDINGS.md` |
-| Run history | HQ Agents view (`cmg`), the scout's `data/run.log` |
+| Run history | HQ Agents view on /hq/classic/ (`cmg`), the scout's `data/run.log` |
 
 ## Settings
 
