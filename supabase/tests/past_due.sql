@@ -1,4 +1,4 @@
--- Past-due Inputs cards (#147, D-082, D-083): the deck hides them, hq_expire_past_due() expires them.
+-- Past-due Inputs cards (#147, D-085, D-086): the deck hides them, hq_expire_past_due() expires them.
 -- Every case uses one fixed time: now() is constant inside this transaction, and the function gets it as `at`.
 -- Run as a privileged role; rolls back. Returns 'past_due ok'.
 begin;

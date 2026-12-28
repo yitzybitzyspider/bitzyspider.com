@@ -132,14 +132,26 @@ F-035 The first chain test (PR #143) drove a copy of the page's flow, and the co
 
 F-036 Breaking `flow.js` so the card is taken off the table before its exit is drawn first passed the chain test: the recorder logged that the leave hook ran, not what the table held when it ran. Recording the count at that moment caught it. Rule: a recording fake records the state each hook sees when it is called, not only that the call happened and in what order.
 
-## 2026-12-28 08:50  (author: Claude Code on Opus 5.5, refs: #147, D-082)
+## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #150, D-082)
 
-F-037 On 2026-12-12 the Inputs deck showed a job posting and a survey that were due 2026-12-09 while about 18 live cards, new message and email to-dos among them, were hidden behind them. `hq_urgency` scores overdue highest, and `today_deck` keeps only `inputs_cap` (5) Inputs cards, so the cards that could no longer be acted on took every slot. Ranking by urgency alone is right in an uncapped list and wrong in a capped one. Rule: a capped list ranks by what can still be done; anything past its limit leaves the list before the cap is applied, not after.
+F-037 The Berkeley line in the haas-sync `calendars.env` is `CAL_BERKELEY=` with nothing after it; only Personal and Prospect hold an address. The issue was written as if all three did. The haas-sync agenda silently skips a line without an address, so nothing showed the gap. Rule: a configured feed with no address is reported as not loading, by name, every run (D-084 (5)), and Yitzy pastes the Berkeley secret address into that line.
+
+## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #150, D-083)
+
+F-038 The settled 7-day word window and the acceptance criterion disagreed on the day of the build: on 2026-12-28 the interviews and the Jan 8 flight the criterion names were 8 to 11 days out, so the settled rule would not have marked them. Rule: when an issue names real dated examples, compute them against the build date before trusting a numeric threshold; the examples win and the number is recorded as changed.
+
+## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #150, D-084)
+
+F-039 The live Personal calendar holds three Bain interview rounds on Jan 7 with the identical title at 08:30, 09:10 and 09:50, plus an all-day "Bain Interview". The settled merge rule (same title, same day) would have folded the three rounds into one line. Rule: a duplicate test for calendar entries compares start times, not only titles and days.
+
+## 2026-12-28 08:50  (author: Claude Code on Opus 5.5, refs: #147, D-085)
+
+F-040 On 2026-12-12 the Inputs deck showed a job posting and a survey that were due 2026-12-09 while about 18 live cards, new message and email to-dos among them, were hidden behind them. `hq_urgency` scores overdue highest, and `today_deck` keeps only `inputs_cap` (5) Inputs cards, so the cards that could no longer be acted on took every slot. Ranking by urgency alone is right in an uncapped list and wrong in a capped one. Rule: a capped list ranks by what can still be done; anything past its limit leaves the list before the cap is applied, not after.
 
 ## 2026-12-28 08:50  (author: Claude Code on Opus 5.5, refs: #147)
 
-F-038 A test assertion written as `if public.hq_expire_past_due(t) <> 1 or (select status from public.cards ...) <> 'expired'` failed although the function had worked: the status subquery runs as part of the same statement, so it reads the rows as they were before the function's update. Rule: in a SQL suite, call the function that writes in its own statement, store its result, and check the rows in the next statement.
+F-041 A test assertion written as `if public.hq_expire_past_due(t) <> 1 or (select status from public.cards ...) <> 'expired'` failed although the function had worked: the status subquery runs as part of the same statement, so it reads the rows as they were before the function's update. Rule: in a SQL suite, call the function that writes in its own statement, store its result, and check the rows in the next statement.
 
-## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #147, PR #153, D-084)
+## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #147, PR #153, D-087)
 
-F-039 The independent review found that `{"grace_hours": 1e10}` passed the setting check (a number, not negative) and then broke the deck: adding that many hours to a date overflows the interval, so `select * from today_deck` raised an error and /hq would have loaded empty. The setting was "checked", but only for type and sign. Rule: a setting the browser can edit is bounded on both sides so that no accepted value can make a read fail; and the test for "malformed" includes values that are well formed but too large.
+F-042 The independent review found that `{"grace_hours": 1e10}` passed the setting check (a number, not negative) and then broke the deck: adding that many hours to a date overflows the interval, so `select * from today_deck` raised an error and /hq would have loaded empty. The setting was "checked", but only for type and sign. Rule: a setting the browser can edit is bounded on both sides so that no accepted value can make a read fail; and the test for "malformed" includes values that are well formed but too large.

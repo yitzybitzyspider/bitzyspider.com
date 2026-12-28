@@ -1,4 +1,4 @@
--- Past-due Inputs cards leave the deck (#147, D-082, D-083, F-037). On 2026-12-12 overdue cards, which
+-- Past-due Inputs cards leave the deck (#147, D-085, D-086, F-040). On 2026-12-12 overdue cards, which
 -- hq_urgency scores highest, held all five capped Inputs slots and hid about 18 live cards.
 -- A job posting (a key prefix listed in hq_settings past_due) leaves at its deadline; any other Inputs card
 -- leaves grace_hours after it. Two layers share one predicate, hq_past_due: today_deck hides a card the
