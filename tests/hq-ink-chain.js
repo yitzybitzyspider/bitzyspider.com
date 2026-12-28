@@ -54,7 +54,7 @@ const MSG = {
 function FakeSupabase(T) {
   const db = { cards: [], agents: [], runs: [] };
   const log = [], handlers = [], faults = [];
-  const S = { session: null, owner: false, network: true, channels: 0 };
+  const S = { session: null, owner: false, network: true, channels: 0, oauth: [], signOuts: 0 };
   const inDeck = c => c.status === "new" || (c.status === "snoozed" && Date.parse(c.snoozed_until) <= T.now());
   const copy = o => JSON.parse(J(o));
   const DOWN = { message: "TypeError: Failed to fetch" };
@@ -121,7 +121,8 @@ function FakeSupabase(T) {
     },
     auth: {
       getSession: async () => ({ data: { session: S.session }, error: null }),   // read on this device, no network
-      signOut: async () => { S.session = null; return { error: null }; },
+      signOut: async () => { S.session = null; S.signOuts++; return { error: null }; },
+      signInWithOAuth: async a => { S.oauth.push(a); return { data: {}, error: null }; },   // the browser would now leave for Google
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } })
     },
     channel(name) {
@@ -154,16 +155,18 @@ function Page(sb, T) {
       refused: rec("refused"), leave: () => { V.hooks.push("leave"); V.leaving = F.waiting(); }, left: rec("left"), settle: rec("settle"), empty: rec("empty")
     }
   });
-  const env = { redirect: null, demoCalls: 0 };
+  const env = { redirect: null, signin: null, demoCalls: 0 };
   const demo = { deck: async () => { env.demoCalls++; return [{ id: 999, title: "sample", bucket: "inputs", kind: "fyi" }]; }, agents: async () => { env.demoCalls++; return []; } };
   const P = {
     F, V, env,
-    boot: () => F.boot({ client: sb, local: false, search: "", demo, go: url => { env.redirect = url; }, fail: () => {} }),
+    // go is passed only to catch a page that tries to leave: nothing may call it (issue #172).
+    boot: () => F.boot({ client: sb, local: false, search: "", demo, go: url => { env.redirect = url; }, signin: view => { env.signin = view; }, fail: () => { env.signin = null; } }),
+    auth: event => F.auth(event),
     decide: (verb, note) => F.decide(verb, note), showCard: id => F.show(id), closeCard: () => F.close(),
     waiting: () => F.waiting(), allCards: () => F.allCards(),
     get openCard() { return F.s.open; }, get line() { return V.line; }, get notice() { return V.notice; }, get state() { return F.s.state; },
     get MODE() { return F.s.mode; }, get API() { return F.s.api; }, get AGENTS() { return F.s.agents; }, get DECKS() { return F.s.decks; }, get FIGS() { return F.s.figs; },
-    get readyCount() { return V.ready.length; }, get demoCalls() { return env.demoCalls; }, get redirect() { return env.redirect; },
+    get readyCount() { return V.ready.length; }, get demoCalls() { return env.demoCalls; }, get redirect() { return env.redirect; }, get signin() { return env.signin; },
     person: id => { const a = F.agentOf(id); if (!a) throw new Error("no agent " + id + " on the field"); return { agent: a, seal: M.needsYou(a, F.allCards(), F.s.agents), lines: M.lines(a.row, T.now()) }; },
     where: id => { const h = M.find(F.s.decks, id); return h ? h.d.id + "#" + h.i : null; },
     decks: () => F.s.decks.map(d => d.id + ":" + d.cards.map(c => c.id).join(",")).join(" | ")
@@ -208,19 +211,22 @@ const zoneOf = id => { const f = P.FIGS.find(x => x.id === id); if (!f) return n
 let c = [];
 const guard = async (name, body) => { try { await body(); } catch (e) { ok(name + " (crashed)", false, String(e && e.message || e)); } };
 
-// ---- chain 01: signed out, then signed in but not the owner. Both go to /hq/ and read nothing. ----
-await guard("chain 01: signed out redirects, nothing queried", async () => {
+// ---- chain 01: arriving on /hq/ signed out, then signed in but not the owner. Both show the sign-in line, read nothing
+// and stay on the page; then Yitzy signs in right there (issue #172). ----
+await guard("chain 01: signed out shows the sign-in line, nothing queried", async () => {
   sb.S.session = null;
   await P.boot(); await settle();
   c = since();
-  ok("chain 01: signed out redirects, nothing queried",
-    P.redirect === "/hq/" && c.length === 0 && P.readyCount === 0 && P.demoCalls === 0 && P.state === "" && T.pending() === 0, { redirect: P.redirect, calls: c, pending: T.pending() });
-  P.env.redirect = null; sb.S.session = { user: { id: "someone-else" } }; sb.S.owner = false;
+  ok("chain 01: signed out shows the sign-in line, nothing queried",
+    P.signin === "signin" && P.redirect === null && c.length === 0 && P.readyCount === 0 && P.demoCalls === 0 && P.state === "" && T.pending() === 0, { signin: P.signin, redirect: P.redirect, calls: c, pending: T.pending() });
+  P.env.signin = null; sb.S.session = { user: { id: "someone-else" } }; sb.S.owner = false;
   await P.boot(); await settle();
   c = since();
-  ok("chain 01: signed in but not the owner also redirects; only hq_is_owner is asked, nothing is read",
-    P.redirect === "/hq/" && c.length === 1 && rpcText(c[0]) === "hq_is_owner {} -> false" && P.readyCount === 0 && P.demoCalls === 0 && T.pending() === 0, c.map(rpcText));
-  // The ink page writes its own gate instead of loading hq/auth.js. Run both on the same sessions: they must agree.
+  ok("chain 01: signed in but not the owner shows the not-yours line and is signed out; only hq_is_owner is asked, nothing is read",
+    P.signin === "denied" && P.redirect === null && sb.S.session === null && sb.S.signOuts === 1 && c.length === 1 && rpcText(c[0]) === "hq_is_owner {} -> false" && P.readyCount === 0 && P.demoCalls === 0 && T.pending() === 0, c.map(rpcText));
+  // The gate's own sign-out raises SIGNED_OUT; a page that never loaded the field ignores it and keeps the line.
+  ok("chain 01: the SIGNED_OUT that follows does not replace the not-yours line", P.auth("SIGNED_OUT") === false && P.signin === "denied" && T.pending() === 0);
+  // The ink gate decides as hq/auth.js does. Run both on the same sessions: they must agree view for view.
   const gateCases = [["signed out", null, false, false], ["not the owner", { user: { id: "x" } }, false, false], ["the owner", { user: { id: "y" } }, true, false], ["owner check fails", { user: { id: "z" } }, true, true]];
   const agree = [];
   for (const [label, session, owner, down] of gateCases) {
@@ -228,21 +234,31 @@ await guard("chain 01: signed out redirects, nothing queried", async () => {
     const ink = await ST.gate(g1);
     const g2 = FakeSupabase(T); g2.S.session = session; g2.S.owner = owner; g2.S.network = !down;
     let view = null; await AUTH.boot(g2, { show: v => { view = v; }, onSignIn() {}, onSignOut() {} }, { origin: "https://bitzyspider.com" });
-    const inkSays = ink.redirect ? "go to /hq/" : ink.ok ? "show the page" : ink.error ? "error" : "?";
-    const authSays = view === "signin" || view === "denied" ? "go to /hq/" : view === "deck" ? "show the page" : view === "error" ? "error" : "?";
-    agree.push(label + ": ink " + inkSays + ", /hq/ " + authSays + (ink.redirect && ink.redirect !== "/hq/" ? " (redirect " + ink.redirect + ")" : ""));
+    const inkSays = ink.signin ? ink.signin : ink.ok ? "deck" : ink.error ? "error" : "?" + J(ink);
+    agree.push(label + ": ink " + inkSays + ", auth.js " + view + (g1.S.signOuts === g2.S.signOuts ? "" : " (sign-outs differ)"));
   }
-  ok("chain 01: the ink gate and hq/auth.js decide the same on every session state", agree.join() === "signed out: ink go to /hq/, /hq/ go to /hq/,not the owner: ink go to /hq/, /hq/ go to /hq/,the owner: ink show the page, /hq/ show the page,owner check fails: ink error, /hq/ error", agree);
+  ok("chain 01: the ink gate and hq/auth.js decide the same on every session state", agree.join() === "signed out: ink signin, auth.js signin,not the owner: ink denied, auth.js denied,the owner: ink deck, auth.js deck,owner check fails: ink error, auth.js error", agree);
+  // Sign in with Google from the line: the return address is /hq/, fixed by hq/auth.js, never the address in the bar.
+  await ST.signIn(sb, { origin: "https://bitzyspider.com", href: "https://bitzyspider.com/hq/?view=table" }); c = since();
+  ok("chain 01: Sign in with Google starts Google's sign-in with the return address /hq/, and asks the database nothing",
+    sb.S.oauth.length === 1 && sb.S.oauth[0].provider === "google" && sb.S.oauth[0].options.redirectTo === "https://bitzyspider.com/hq/" && c.length === 0, sb.S.oauth);
+  // Google sends him back to /hq/ with a session: in a world of its own (so the chain's own log is untouched), a fresh
+  // page loads the field on that first load, with no second click.
+  const back = FakeSupabase(T); back.db.agents.push(...JSON.parse(J(AGENTS0))); back.db.cards.push(...JSON.parse(J(CARDS0)));
+  back.S.session = { user: { id: "yitzy" } }; back.S.owner = true;
+  const T2 = FakeTime(START), P2 = Page(back, T2); await P2.boot(); await settle();
+  ok("chain 01: back from Google on /hq/, the field loads without a second click",
+    P2.readyCount === 1 && P2.MODE === "live" && P2.waiting() === 6 && P2.signin === null && P2.redirect === null && back.S.oauth.length === 0, { ready: P2.readyCount, mode: P2.MODE, waiting: P2.waiting() });
 });
 
 // ---- chain 02: the chain restarts signed in with the network down. It says so, shows no sample data, and the next poll loads. ----
 await guard("chain 02: first load fails loudly, no sample data", async () => {
-  P.env.redirect = null; sb.S.session = { user: { id: "yitzy" } }; sb.S.owner = true; sb.S.network = false;
+  P.env.signin = null; sb.S.session = { user: { id: "yitzy" } }; sb.S.owner = true; sb.S.network = false;
   await P.boot(); await settle();
   c = since();
   const failedOnce = P.state;
   ok("chain 02: first load fails loudly, no sample data",
-    failedOnce === "Could not load HQ: TypeError: Failed to fetch" && P.readyCount === 0 && P.demoCalls === 0 && P.waiting() === 0 && P.redirect === null
+    failedOnce === "Could not load HQ: TypeError: Failed to fetch" && P.readyCount === 0 && P.demoCalls === 0 && P.waiting() === 0 && P.redirect === null && P.signin === null
     && c.map(rpcText).join() === "hq_is_owner {} -> network down" && T.pending() === 1, { state: failedOnce, calls: c.map(x => x.rpc || x.from), pending: T.pending() });
   // The network comes back, but the first deck read still drops: the page says so again and keeps waiting for the next poll.
   sb.S.network = true;
@@ -407,6 +423,40 @@ await guard("chain 12: the full ordered list of rpc calls matches exactly", asyn
   ok("chain 12: the database ends with every card decided and only the batch waiting for morning",
     sb.db.cards.map(x => x.id + ":" + x.status).join() === "1:approved,2:revising,7:approved,3:done,4:snoozed,5:done,6:approved" && sb.S.channels === 1,
     sb.db.cards.map(x => x.id + ":" + x.status));
+});
+
+// ---- chain 12 (end): Yitzy signs out. The page goes back to the sign-in line, stops listening and polling, keeps
+// nothing, and leaves nothing running; signing in again (in another tab) brings the field back. ----
+await guard("chain 12: signing out returns to the sign-in line, not a blank page", async () => {
+  since();
+  sb.S.session = null; const handled = P.auth("SIGNED_OUT");
+  const after = { signin: P.signin, mode: P.MODE, api: !!P.API, waiting: P.waiting(), agents: P.AGENTS.length, figs: P.FIGS.length, channels: sb.S.channels, pending: T.pending(), open: P.openCard };
+  await T.advance(180000); c = since();
+  ok("chain 12: signing out returns to the sign-in line, not a blank page",
+    handled === true && after.signin === "signin" && after.mode === "" && !after.api && after.waiting === 0 && after.agents === 0 && after.figs === 0 && after.channels === 0 && after.pending === 0 && after.open === null
+    && c.length === 0 && P.redirect === null && P.V.stale === false, { after, calls: c.map(x => x.rpc || x.from) });
+  ok("chain 12: a second SIGNED_OUT changes nothing", P.auth("SIGNED_OUT") === false && P.signin === "signin" && T.pending() === 0);
+  sb.S.session = { user: { id: "yitzy" } };
+  const again = P.auth("SIGNED_IN"); await T.advance(0); c = since();
+  ok("chain 12: signed in again elsewhere, the field comes back from the line by itself",
+    again === true && P.MODE === "live" && P.readyCount === 2 && c.filter(x => x.rpc).map(rpcText).join() === "hq_is_owner {} -> true" && reads(c) === "agent_status,today_deck" && sb.S.channels === 1 && P.redirect === null,
+    { mode: P.MODE, ready: P.readyCount, calls: c.map(x => x.rpc || x.from) });
+  // A refresh already on its way when he signs out keeps nothing when it lands (independent review of #172).
+  sb.db.cards.push({ id: 8, bucket: "inputs", kind: "fyi", source: "haas-sync", title: "Room change", status: "new", created_at: iso(1) });
+  const flying = P.F.refresh(); sb.S.session = null; P.auth("SIGNED_OUT"); await flying; await settle();
+  ok("chain 12: a refresh still on its way at sign-out puts nothing back on the table",
+    P.signin === "signin" && P.waiting() === 0 && P.AGENTS.length === 0 && P.MODE === "" && P.V.stale === false && T.pending() === 0, { waiting: P.waiting(), agents: P.AGENTS.length });
+  // Two SIGNED_IN events before the deferred boot runs (supabase-js can send two) boot the page once.
+  sb.S.session = { user: { id: "yitzy" } }; since();
+  const first = P.auth("SIGNED_IN"), second = P.auth("SIGNED_IN"); await T.advance(0); c = since();
+  ok("chain 12: two SIGNED_IN events in a row boot the page once: one owner check, one channel, one set of polls",
+    first === true && second === false && P.readyCount === 3 && c.filter(x => x.rpc).length === 1 && sb.S.channels === 1 && T.pending() === 2, { first, second, ready: P.readyCount, rpcs: c.filter(x => x.rpc).length, channels: sb.S.channels, pending: T.pending() });
+  // A decision on its way at sign-out: the database still records it, but the page draws nothing after.
+  P.showCard(8); const hooksAt = P.V.hooks.length;
+  const deciding = P.decide("approve"); sb.S.session = null; P.auth("SIGNED_OUT"); await deciding; await settle();
+  const drawnAfter = P.V.hooks.slice(hooksAt).filter(h => /^(leave|left|settle|empty)$/.test(h));
+  ok("chain 12: a decision on its way at sign-out draws nothing afterwards and opens no next card",
+    drawnAfter.length === 0 && P.openCard === null && P.signin === "signin" && sb.db.cards.find(x => x.id === 8).status === "done" && T.pending() === 0, { drawnAfter, open: P.openCard });
 });
 
 // ---------------- the fake keeps the real rules (else the chain proves nothing) ----------------

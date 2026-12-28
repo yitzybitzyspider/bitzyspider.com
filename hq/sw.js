@@ -4,8 +4,13 @@
 // Supabase (cards, tokens) is ever stored here. The last deck is kept by the page itself.
 // It also shows the two phone notifications (D-018, D-064); a push carries no card content.
 "use strict";
-var CACHE = "hq-shell-v3";
-var SHELL = ["./", "config.js", "auth.js", "md.js", "deck.js", "deck-ui.js", "agents.js", "agents-ui.js", "push.js", "demo.js", "offline.js", "vendor/supabase-2.45.4.js",
+// The shell is the ink page, which is /hq/ (issue #172): its scripts and the nine pictures its markup names. Card faces
+// and portraits are cached the first time they are drawn. A new cache name drops the old deck's shell on activate.
+var CACHE = "hq-shell-v4";
+var SHELL = ["./", "config.js", "auth.js", "agents.js", "vendor/supabase-2.45.4.js",
+             "ink/map.js", "ink/store.js", "ink/flow.js", "ink/demo.js", "ink/app.js",
+             "ink/assets/field.webp", "ink/assets/paper.webp", "ink/assets/deckback.webp", "ink/assets/seal.webp", "ink/assets/plate.webp",
+             "ink/assets/stroke1.webp", "ink/assets/stroke2.webp", "ink/assets/stroke3.webp", "ink/assets/tower.webp",
              "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-180.png"];
 
 self.addEventListener("install", function (e) {

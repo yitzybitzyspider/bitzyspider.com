@@ -4,8 +4,8 @@
 "use strict";
 const fs = require("fs"), path = require("path");
 const F = require("./lib/fakedom.js");
-const D = require("../hq/deck.js"), MD = require("../hq/md.js");
-const root = path.join(__dirname, "..", "hq");
+const D = require("../hq/classic/deck.js"), MD = require("../hq/classic/md.js");
+const root = path.join(__dirname, "..", "hq", "classic");   // the old deck page lives at /hq/classic/ (issue #172)
 let failed = 0;
 const ok = (name, cond, extra) => { console.log((cond ? "pass " : "FAIL ") + name + (cond || extra === undefined ? "" : "  -> " + JSON.stringify(extra))); if (!cond) failed++; };
 const tick = () => new Promise(r => setImmediate(r));
@@ -180,7 +180,7 @@ async function go(u, fn) { fn(); await tick(); await tick(); }
   u = boot({ loadFails: true }); await u.deck.load();
   ok("a failed first load says so instead of claiming the deck is clear", u.$("[data-empty-title]").textContent === "Could not load the deck" && u.$("[data-empty-note]").textContent === "Failed to fetch");
 
-  const mem = {}, O = require("../hq/offline.js");
+  const mem = {}, O = require("../hq/classic/offline.js");
   const cache = O.make({ getItem: k => mem[k] || null, setItem: (k, v) => { mem[k] = v; }, removeItem: k => { delete mem[k]; } });
   cache.put(CARDS(), 2, new Date(2026, 10, 9, 8, 0));
   u = boot({ loadFails: true, cache }); await u.deck.load();

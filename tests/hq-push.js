@@ -1,7 +1,7 @@
 // HQ push: subscribe control and service worker handlers, no browser: node tests/hq-push.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const P = require("../hq/push.js");
+const P = require("../hq/classic/push.js");
 let failed = 0;
 const ok = (name, cond, extra) => { console.log((cond ? "pass " : "FAIL ") + name + (cond || extra === undefined ? "" : "  -> " + JSON.stringify(extra))); if (!cond) failed++; };
 const KEY = "BMGcGVuGWBwBBsNedYyhEkE3_yPFqVMaOLaMwLWJA9pAlj_A6WQOHnn1toxTYT-GlnR1Mx3T_iALgAti8IEd71A";
@@ -63,12 +63,51 @@ function env(o) {
   await fire("notificationclick", { notification: { close: () => closed++, data: { url: "https://evil.test/" } } });
   ok("click with no window open opens /hq/ (never another URL)", opened.length === 1 && opened[0] === "/hq/", opened);
 
-  // ----- page wiring -----
-  const html = fs.readFileSync(path.join(__dirname, "..", "hq", "index.html"), "utf8");
+  // ----- page wiring: turning push on or off stays on the old page, /hq/classic/, for now (issue #172) -----
+  const hqDir = path.join(__dirname, "..", "hq");
+  const html = fs.readFileSync(path.join(hqDir, "classic", "index.html"), "utf8");
   const foot = html.slice(html.indexOf('<footer class="ag-foot">'), html.indexOf("</footer>", html.indexOf('<footer class="ag-foot">')));
   ok("one notifications control, in the Agents view foot", (html.match(/id="push-toggle"/g) || []).length === 1 && foot.includes('id="push-toggle"'));
-  ok("push.js loads, and only the public VAPID key is in the config", /<script src="push.js"><\/script>/.test(html) && /vapidPublicKey: "B[A-Za-z0-9_-]{86}"/.test(fs.readFileSync(path.join(__dirname, "..", "hq", "config.js"), "utf8")));
-  ok("push.js is in the offline shell", /"push.js"/.test(src));
+  ok("push.js loads, and only the public VAPID key is in the config", /<script src="push.js"><\/script>/.test(html) && /vapidPublicKey: "B[A-Za-z0-9_-]{86}"/.test(fs.readFileSync(path.join(hqDir, "config.js"), "utf8")));
+  ok("both pages register the one worker with scope /hq/, so a subscription keeps its worker",
+    /navigator\.serviceWorker\.register\("\.\.\/sw\.js", \{ scope: "\/hq\/" \}\)/.test(html)
+    && /navigator\.serviceWorker\.register\('sw\.js',\{scope:'\/hq\/'\}\)/.test(fs.readFileSync(path.join(hqDir, "ink", "app.js"), "utf8")));
+
+  // ----- worker_shell_lists_only_existing_files -----
+  const shell = JSON.parse(src.match(/var SHELL = (\[[\s\S]*?\]);/)[1]);
+  const inkHtml = fs.readFileSync(path.join(hqDir, "index.html"), "utf8"), inkApp = fs.readFileSync(path.join(hqDir, "ink", "app.js"), "utf8");
+  const pageScripts = [...inkHtml.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
+  const pagePictures = [...new Set([...inkHtml.matchAll(/(ink\/assets\/[\w-]+\.webp)/g)].map(m => m[1]))];
+  ok("worker_shell_lists_only_existing_files: every shell entry is a file in hq/ (or the page itself)",
+    shell.length > 0 && shell.every(f => f === "./" || (fs.existsSync(path.join(hqDir, f)) && fs.statSync(path.join(hqDir, f)).isFile())), shell.filter(f => f !== "./" && !fs.existsSync(path.join(hqDir, f))));
+  ok("worker_shell_lists_only_existing_files: the shell is the ink page: its scripts and the pictures its markup names, nothing of the old deck",
+    shell.includes("./") && pageScripts.every(f => shell.includes(f)) && pagePictures.length === 9 && pagePictures.every(f => shell.includes(f))
+    && !shell.some(f => /^(deck|deck-ui|agents-ui|md|push|offline|demo)\.js$|classic\/|field\//.test(f)) && shell.length === new Set(shell).size,
+    { missing: pageScripts.concat(pagePictures).filter(f => !shell.includes(f)), pictures: pagePictures.length });
+
+  // ----- new_cache_name_drops_old_shell: install fills the new cache, activate deletes the old one -----
+  const store = new Map([["hq-shell-v3", new Map([["/hq/", "old deck page"]])], ["other-app", new Map()]]);
+  const cacheApi = {
+    open: async n => { if (!store.has(n)) store.set(n, new Map()); const m = store.get(n);
+      return { addAll: async list => { list.forEach(u => m.set(new URL(u, "https://bitzyspider.com/hq/sw.js").pathname, "body of " + u)); }, put: async (k, v) => { m.set(k, v); } }; },
+    keys: async () => [...store.keys()],
+    delete: async n => store.delete(n),
+    match: async k => { for (const n of ["hq-shell-v4"]) if (store.has(n) && store.get(n).has(k)) return store.get(n).get(k); return undefined; }
+  };
+  const h2 = {}, self2 = { addEventListener: (n, f) => { h2[n] = f; }, location: { origin: "https://bitzyspider.com" }, skipWaiting: async () => {},
+    clients: { claim: async () => {} }, registration: {} };
+  vm.runInNewContext(src, { self: self2, caches: cacheApi, fetch: () => Promise.reject(new TypeError("Failed to fetch")), URL, Response: { error: () => "browser error page" }, console });
+  const fire2 = async (name, ev) => { let p; ev.waitUntil = x => { p = x; }; h2[name](ev); await p; };
+  await fire2("install", {}); await fire2("activate", {});
+  const cacheName = (src.match(/var CACHE = "([^"]+)"/) || [])[1];
+  ok("new_cache_name_drops_old_shell: a new cache name; activate deletes the old shell and leaves other caches alone",
+    cacheName === "hq-shell-v4" && [...store.keys()].sort().join() === "hq-shell-v4,other-app" && store.get("hq-shell-v4").has("/hq/") && store.get("hq-shell-v4").has("/hq/ink/app.js"), [...store.keys()]);
+
+  // ----- offline: /hq/ with no network gets the ink page from the shell, never a browser error page -----
+  const offlineNav = async (pathname, mode) => { let r; h2.fetch({ request: { method: "GET", url: "https://bitzyspider.com" + pathname, mode }, respondWith: p => { r = p; } }); return r; };
+  ok("offline: /hq/ with no network gets the ink page; a page not in the shell falls back to it too",
+    (await offlineNav("/hq/", "navigate")) === "body of ./" && (await offlineNav("/hq/?view=table", "navigate")) === "body of ./" && (await offlineNav("/hq/classic/", "navigate")) === "body of ./"
+    && (await offlineNav("/hq/ink/app.js", "no-cors")) === "body of ink/app.js");
 
   console.log(failed ? failed + " failed" : "all pass");
   process.exit(failed ? 1 : 0);

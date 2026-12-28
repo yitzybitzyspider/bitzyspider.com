@@ -1,8 +1,8 @@
 // HQ deck logic and Markdown safety: node tests/hq-deck.js
 "use strict";
 const path = require("path");
-const D = require(path.join(__dirname, "..", "hq", "deck.js"));
-const M = require(path.join(__dirname, "..", "hq", "md.js"));
+const D = require(path.join(__dirname, "..", "hq", "classic", "deck.js"));
+const M = require(path.join(__dirname, "..", "hq", "classic", "md.js"));
 let failed = 0;
 const ok = (name, cond, extra) => { console.log((cond ? "pass " : "FAIL ") + name + (cond || extra === undefined ? "" : "  -> " + extra)); if (!cond) failed++; };
 
@@ -132,7 +132,7 @@ const ok = (name, cond, extra) => { console.log((cond ? "pass " : "FAIL ") + nam
   ok("failed revise puts the card back and keeps the note", d.top().id === 1 && /Not sent/.test(d.state.toast.text) && d.state.toast.keepNote === "keep this note");
 
   // ----- offline: last synced deck -----
-  const O = require(path.join(__dirname, "..", "hq", "offline.js"));
+  const O = require(path.join(__dirname, "..", "hq", "classic", "offline.js"));
   const mem = {}; const storage = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = v; }, removeItem: k => { delete mem[k]; } };
   const cache = O.make(storage), t0 = new Date(2026, 10, 9, 8, 0);
   let up = true;
@@ -223,8 +223,8 @@ const ok = (name, cond, extra) => { console.log((cond ? "pass " : "FAIL ") + nam
   }
 
   // ----- demo mode can only switch on from a local host -----
-  const demoSrc = require("fs").readFileSync(path.join(__dirname, "..", "hq", "demo.js"), "utf8");
-  const demoOn = (hostname, search) => { const w = {}; w.HQOffline = require(path.join(__dirname, "..", "hq", "offline.js")); new Function("window", "location", demoSrc)(w, { hostname, search }); return !!w.HQ_DEMO; };
+  const demoSrc = require("fs").readFileSync(path.join(__dirname, "..", "hq", "classic", "demo.js"), "utf8");
+  const demoOn = (hostname, search) => { const w = {}; w.HQOffline = require(path.join(__dirname, "..", "hq", "classic", "offline.js")); new Function("window", "location", demoSrc)(w, { hostname, search }); return !!w.HQ_DEMO; };
   ok("demo off on the real site even with ?demo=1", !demoOn("bitzyspider.com", "?demo=1") && !demoOn("www.bitzyspider.com", "?demo=1"));
   ok("demo off for lookalike hosts", !demoOn("localhost.evil.com", "?demo=1") && !demoOn("evil-localhost", "?demo=1") && !demoOn("127.0.0.1.evil.com", "?demo=1"));
   ok("demo off locally without the flag", !demoOn("localhost", "") && !demoOn("localhost", "?demo=10"));

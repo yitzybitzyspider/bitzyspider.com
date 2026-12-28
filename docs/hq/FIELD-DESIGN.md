@@ -55,4 +55,4 @@ You are a general looking out over a field from your table. The agents are peopl
 
 ## Where it lives
 
-`hq/field/` on the site. Picture rounds and rejected prototypes are in `~/Documents/GitHub/hq-ui-prototype/` on the Mac (not in a repo).
+`hq/field/` on the site until #172 removed it (the ink page at `/hq/` replaced it). Picture rounds and rejected prototypes are in `~/Documents/GitHub/hq-ui-prototype/` on the Mac (not in a repo).

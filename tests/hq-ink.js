@@ -8,7 +8,8 @@ const S = require("./lib/schema.js").load(path.join(repo, "supabase", "migration
 let failed = 0;
 const ok = (name, cond, extra) => { console.log((cond ? "pass " : "FAIL ") + name + (cond || extra === undefined ? "" : "  -> " + JSON.stringify(extra))); if (!cond) failed++; };
 const read = f => fs.readFileSync(path.join(dir, f), "utf8");
-const html = read("index.html"), app = read("app.js"), mapJs = read("map.js"), storeJs = read("store.js"), flowJs = read("flow.js");
+// The ink page is HQ: it is hq/index.html, and hq/ink/index.html only sends old links there (issue #172).
+const html = fs.readFileSync(path.join(repo, "hq", "index.html"), "utf8"), redirectHtml = read("index.html"), app = read("app.js"), mapJs = read("map.js"), storeJs = read("store.js"), flowJs = read("flow.js");
 const row = (name, extra) => Object.assign({ name, title: name + " title", kind: "collector", state: "ok", on_demand: false }, extra || {});
 const shuffle = (a, seed) => { a = a.slice(); let s = seed; for (let i = a.length - 1; i > 0; i--) { s = (s * 9301 + 49297) % 233280; const j = Math.floor(s / 233280 * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -171,7 +172,9 @@ function fakeSb(o) {
     then(res, rej) { return Promise.resolve(o.from ? o.from(table, q) : { data: [], error: null }).then(res, rej); } }; return q; };
   return { calls, from: chain,
     rpc: async (name, args) => { calls.push({ rpc: name, args }); return o.rpc ? o.rpc(name, args, calls) : { data: null, error: null }; },
-    auth: { getSession: async () => ({ data: { session: o.session === undefined ? { user: { id: "u" } } : o.session }, error: o.sessionError || null }) },
+    auth: { getSession: async () => ({ data: { session: o.session === undefined ? { user: { id: "u" } } : o.session }, error: o.sessionError || null }),
+      signOut: async () => { calls.push({ auth: "signOut" }); return { error: null }; },
+      signInWithOAuth: async a => { calls.push({ auth: "oauth", a }); return o.oauthError ? { error: { message: o.oauthError } } : { data: {}, error: null }; } },
     channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {} };
 }
 const rpcs = sb => sb.calls.filter(c => c.rpc);
@@ -215,7 +218,7 @@ ok("decide: P0003 means the card was already handled", handled.handled === true 
 sb = fakeSb(); dec = ST.Decider(ST.Store(sb, clock));
 const e1 = await dec.decide({ id: 54 }, "back", "  "), e2 = await dec.decide({ id: 55, kind: "batch", batch: true }, "approve"), e3 = await dec.decide({ id: 56 }, "approve");
 ok("decide: an empty note and a batch approve make no call; a bare card's approve still calls hq_swipe", e1.line === "Write a note first" && e2.line === "Choose rows on the deck" && e3.ok && rpcs(sb).length === 1 && rpcs(sb)[0].rpc === "hq_swipe", rpcs(sb));
-ok("decide: the page waits for the answer before the card leaves (not optimistic)", /var res = await s\.dec\.decide\(card, verb, note\);\s*if \(!res\.ok\)/.test(flowJs) && flowJs.indexOf("d.cards.splice(i, 1)") > flowJs.indexOf("await s.dec.decide("));
+ok("decide: the page waits for the answer before the card leaves (not optimistic)", /var mine = gen, res = await s\.dec\.decide\(card, verb, note\);\s*if \(mine !== gen\) return;[^\n]*\n\s*if \(!res\.ok\)/.test(flowJs) && flowJs.indexOf("d.cards.splice(i, 1)") > flowJs.indexOf("await s.dec.decide("));
 
 // ---------------- next card (choice 10) ----------------
 const mk = (deck, n, from) => { const out = []; for (let i = 0; i < n; i++) out.push({ id: from + i, deck, key: String(from + i) }); return out; };
@@ -245,18 +248,56 @@ ok("refresh: the open card disappears in a refresh: the sheet closes with the li
 ok("refresh: nothing open, nothing reported", M.merge(prev, [], null).vanished === false && M.merge([], [C(1, "startup")], "1").vanished === false);
 ok("refresh: a refresh waits while a decision is on its way", /if \(s\.settling \|\| paused\(\)\) \{ s\.pending = true; return; \}/.test(flowJs));
 
-// ---------------- gate (choice 4) and demo (choice 19) ----------------
-const envOf = (client, extra) => { const seen = { go: null, fail: null, ready: null }; return { seen, env: Object.assign({ client, local: false, search: "", demo: DEMO.api(),
-  go: u => { seen.go = u; }, fail: m => { seen.fail = m; }, ready: (api, mode, first) => { seen.ready = { mode, first }; } }, extra || {}) }; };
+// ---------------- gate (issue #172: sign-in on this page) and demo (choice 19) ----------------
+const envOf = (client, extra) => { const seen = { signin: null, fail: null, ready: null, left: [] }; return { seen, env: Object.assign({ client, local: false, search: "", demo: DEMO.api(),
+  signin: v => { seen.signin = v; }, go: u => { seen.left.push(u); }, fail: m => { seen.fail = m; }, ready: (api, mode, first) => { seen.ready = { mode, first }; } }, extra || {}) }; };
+const reads = sb => sb.calls.filter(c => c.from);
 let out = fakeSb({ session: null }), e = envOf(out); await ST.boot(e.env);
-const signedOut = e.seen.go === "/hq/" && !e.seen.ready && out.calls.length === 0;
+ok("signed_out_shows_sign_in_and_calls_nothing: no session shows the sign-in line, no call of any kind, no sample data",
+  e.seen.signin === "signin" && !e.seen.ready && !e.seen.fail && out.calls.length === 0, out.calls);
 out = fakeSb({ rpc: n => ({ data: n === "hq_is_owner" ? false : null, error: null }) }); e = envOf(out); await ST.boot(e.env);
-const notOwner = e.seen.go === "/hq/" && !e.seen.ready && out.calls.filter(c => c.from).length === 0 && rpcs(out).map(c => c.rpc).join() === "hq_is_owner";
-ok("gate: signed out and non-owner both redirect to /hq/ and no deck query is made", signedOut && notOwner);
+ok("not_owner_shows_sign_in: someone else is shown the not-yours line and signed out; only hq_is_owner is asked, nothing is read",
+  e.seen.signin === "denied" && !e.seen.ready && reads(out).length === 0 && JSON.stringify(out.calls.map(c => c.rpc || c.auth)) === JSON.stringify(["hq_is_owner", "signOut"]), out.calls);
+{
+  const offline = fakeSb({ rpc: () => ({ data: false, error: null }) }); const scopes = [];
+  offline.auth.signOut = async o => { scopes.push(o ? o.scope : "global"); return scopes.length === 1 ? { error: { message: "Failed to fetch" } } : { error: null }; };
+  const x = envOf(offline); await ST.boot(x.env);
+  ok("not_owner_shows_sign_in: if the server cannot be reached, the session is still dropped on this device", x.seen.signin === "denied" && scopes.join() === "global,local", scopes);
+}
+out = fakeSb({ rpc: () => ({ data: "true", error: null }) }); e = envOf(out); await ST.boot(e.env);
+ok("not_owner_shows_sign_in: a truthy answer that is not true is not the owner", e.seen.signin === "denied" && !e.seen.ready && reads(out).length === 0);
+ok("not_owner_shows_sign_in: the not-yours words are the old page's, word for word",
+  (() => { const said = (fs.readFileSync(path.join(repo, "hq", "classic", "index.html"), "utf8").match(/<section id="v-denied"[\s\S]*?<p class="note">([^<]+)<\/p>/) || [])[1];
+    return !!said && app.includes("denied:'" + said + "'"); })());
 out = fakeSb({ rpc: () => ({ data: null, error: { message: "network down" } }) }); e = envOf(out); await ST.boot(e.env);
-ok("gate: a failed owner check says so and reads nothing", e.seen.fail === "network down" && !e.seen.go && !e.seen.ready && out.calls.filter(c => c.from).length === 0);
+ok("gate: a failed owner check says so and reads nothing", e.seen.fail === "network down" && !e.seen.signin && !e.seen.ready && reads(out).length === 0);
+out = fakeSb({ session: null, sessionError: { message: "storage blocked" } }); e = envOf(out); await ST.boot(e.env);
+ok("gate: a session that cannot be read says so and calls nothing", e.seen.fail === "storage blocked" && !e.seen.signin && out.calls.length === 0);
 out = fakeSb({ rpc: () => ({ data: true, error: null }), from: t => ({ data: t === "today_deck" ? [{ id: 1 }] : [{ name: "warden" }], error: null }) }); e = envOf(out); await ST.boot(e.env);
-ok("gate: the owner gets the live deck and agents", e.seen.ready && e.seen.ready.mode === "live" && e.seen.ready.first.deck[0].id === 1 && e.seen.ready.first.agents[0].name === "warden");
+ok("owner_loads_field: the owner gets the live deck and agents, never the sign-in line, and is not signed out",
+  e.seen.ready && e.seen.ready.mode === "live" && e.seen.ready.first.deck[0].id === 1 && e.seen.ready.first.agents[0].name === "warden" && !e.seen.signin && !out.calls.some(c => c.auth));
+{
+  // no_self_redirect_in_any_state: every state the gate can reach stays on the page; none hands back a place to go.
+  const states = [["signed out", { session: null }], ["not the owner", { rpc: () => ({ data: false, error: null }) }], ["owner check fails", { rpc: () => ({ data: null, error: { message: "x" } }) }],
+    ["session unreadable", { session: null, sessionError: { message: "x" } }], ["the owner", { rpc: () => ({ data: true, error: null }) }], ["owner, deck read fails", { rpc: () => ({ data: true, error: null }), from: () => ({ data: null, error: { message: "x" } }) }]];
+  const left = [];
+  for (const [label, o] of states) {
+    const c = fakeSb(o), g = await ST.gate(c); const x = envOf(fakeSb(o)); await ST.boot(x.env);
+    if (g.redirect || x.seen.left.length) left.push(label);
+  }
+  ok("no_self_redirect_in_any_state: no session state sends the page anywhere", left.length === 0, left);
+  ok("no_self_redirect_in_any_state: the page has no redirect of its own (no location.replace or assign, no go hook)",
+    !/location\.(replace|assign)\(|location\.href\s*=|go:url=>/.test(app) && !/\bredirect\b|env\.go\b/.test(storeJs + flowJs) && !/http-equiv="refresh"/.test(html));
+}
+// ink_path_redirects_keeping_query: /hq/ink/ runs one line that sends the visitor to /hq/ with the query and the hash.
+{
+  const inline = (redirectHtml.match(/<script>([\s\S]*?)<\/script>/) || [])[1] || "";
+  const go = (search, hash) => { const seen = []; new Function("location", inline)({ search, hash, replace: u => seen.push(u), assign: u => seen.push("assign " + u) }); return seen.join("|"); };
+  ok("ink_path_redirects_keeping_query: /hq/ink/?view=table&demo=1 goes to /hq/?view=table&demo=1, once, as a replace",
+    go("?view=table&demo=1", "") === "/hq/?view=table&demo=1" && go("?demo=1", "") === "/hq/?demo=1" && go("", "") === "/hq/" && go("?view=person&id=warden", "#x") === "/hq/?view=person&id=warden#x", [go("?view=table&demo=1", ""), go("", "")]);
+  ok("ink_path_redirects_keeping_query: the redirect page loads no script file and draws nothing, and without JavaScript it still goes to /hq/",
+    !/<script src=/.test(redirectHtml) && /<meta http-equiv="refresh" content="0; url=\/hq\/">/.test(redirectHtml) && /<body><\/body>/.test(redirectHtml) && /noindex/.test(redirectHtml));
+}
 const live = fakeSb({ rpc: () => ({ data: true, error: null }) });
 ok("demo: sample data only with no client or on localhost with ?demo=1", ST.wantsDemo({ client: null }) && ST.wantsDemo({ client: live, local: true, search: "?demo=1&still" }) && !ST.wantsDemo({ client: live, local: false, search: "?demo=1" }) && !ST.wantsDemo({ client: live, local: true, search: "" }) && !ST.wantsDemo({ client: live, local: true, search: "?demo=10" }));
 out = fakeSb({ rpc: () => ({ data: true, error: null }), from: () => ({ data: null, error: { message: "relation does not exist" } }) }); e = envOf(out); await ST.boot(e.env);
@@ -295,9 +336,13 @@ ok("scale: no agents and no cards: nothing to draw, the cleared line, nothing th
 
 // ---------------- the page and the database agree ----------------
 const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
-ok("wiring: every script the page loads exists", scripts.length === 8 && scripts.every(f => fs.existsSync(path.join(dir, f))), scripts);
-ok("wiring: helpers load before the logic, the logic before the page", ["../vendor/supabase-2.45.4.js", "../config.js", "../agents.js", "map.js", "store.js", "flow.js", "demo.js", "app.js"].join() === scripts.join());
-ok("wiring: every asset the page names exists", [...(html + app).matchAll(/assets\/([\w./-]+?\.webp)/g)].map(m => m[1]).every(f => fs.existsSync(path.join(dir, "assets", f))));
+ok("index_is_ink_page: hq/index.html loads the ink scripts and none of the old deck's", scripts.length === 9 && ["ink/map.js", "ink/store.js", "ink/flow.js", "ink/app.js"].every(f => scripts.includes(f))
+  && !scripts.some(f => /(^|\/)(deck-ui|agents-ui|deck|md|push|offline)\.js$/.test(f)) && /<section id="field" class="view on"/.test(html) && /<div id="stage">/.test(html), scripts);
+ok("wiring: every script the page loads exists", scripts.every(f => fs.existsSync(path.join(repo, "hq", f))), scripts);
+ok("wiring: helpers load before the logic, the logic before the page", ["vendor/supabase-2.45.4.js", "config.js", "auth.js", "agents.js", "ink/map.js", "ink/store.js", "ink/flow.js", "ink/demo.js", "ink/app.js"].join() === scripts.join());
+{ const named = [...(html + app).matchAll(/(["'(])([\w./-]*assets\/[\w./-]+?\.webp)/g)].map(m => m[2]);
+  ok("wiring: every asset the page names exists, at its path from /hq/", named.length >= 14 && named.every(f => f.startsWith("ink/assets/") && fs.existsSync(path.join(repo, "hq", f))), named.filter(f => !f.startsWith("ink/assets/") || !fs.existsSync(path.join(repo, "hq", f)))); }
+ok("wiring: assets named in code start with ink/assets/ (the page is /hq/ now)", !/'assets\//.test(app) && !/url\(assets\//.test(html));
 ok("wiring: the page stays out of search engines", /<meta name="robots" content="noindex, nofollow">/.test(html));
 ok("wiring: no analytics tag on the page (D-077 (9))", !/clarity/i.test(html + app + storeJs + mapJs));
 ok("wiring: all database calls live in store.js; map.js, store.js and flow.js touch no DOM, timer or real clock", !/\.rpc\(|\.from\(|\.channel\(/.test(app.replace(/Array\.from\(/g, "")) && !/\.rpc\(|\.from\("/.test(mapJs + flowJs) && !/document\.|window\.|setTimeout|setInterval|Date\.now/.test(mapJs + storeJs + flowJs.replace(/function \(\) \{ return Date\.now\(\); \}/, "")));
@@ -314,9 +359,19 @@ ok("wiring: the page reads today_deck, agent_status and runs", froms.map(f => f.
 froms.forEach(f => { const known = S.tables[f.t] || (S.views.includes(f.t) ? [] : null), cols = f.cols === "*" ? [] : f.cols.split(",");
   ok("wiring: select from " + f.t + " uses columns that exist", !!known && cols.every(c => known.includes(c)), { cols, known }); });
 ok("wiring: the page writes nothing except through those functions", !/\.(insert|update|upsert|delete)\(/.test((storeJs + app).replace(/cardEls\.delete\(/g, "")));
-ok("wiring: sign-in is left to /hq/: this page never starts an OAuth flow", !/signInWith/.test(storeJs + app) && /go:url=>location\.replace\(url\)/.test(app));
+{
+  const sbIn = fakeSb({ session: null }); await ST.signIn(sbIn, { origin: "https://bitzyspider.com", href: "https://bitzyspider.com/hq/ink/?next=https://evil.example" });
+  const sbBad = fakeSb({ oauthError: "provider is not enabled" }); let bad = null; try { await ST.signIn(sbBad, { origin: "https://bitzyspider.com" }); } catch (x) { bad = x; }
+  ok("wiring: sign-in happens here, with Google and hq/auth.js's fixed return address /hq/",
+    sbIn.calls.length === 1 && sbIn.calls[0].a.provider === "google" && sbIn.calls[0].a.options.redirectTo === "https://bitzyspider.com/hq/" && /AUTH\.redirectTarget\(loc\)/.test(storeJs)
+    && bad && bad.message === "provider is not enabled" && (app.match(/signInWith/g) || []).length === 0 && /HQInkStore\.signIn\(client,location\)/.test(app), sbIn.calls);
+  ok("wiring: the page trades Google's returned code for a session (detectSessionInUrl) and hands auth events to the flow",
+    /detectSessionInUrl:true,flowType:'pkce'/.test(app) && /client\.auth\.onAuthStateChange\(ev=>\{F\.auth\(ev\)\}\)/.test(app));
+  ok("wiring: the sign-in line reuses the page's own caption and action, and adds no style", /mk\('button','act s1','Sign in with Google'\);b\.append\(mk\('i'\)\)/.test(app) && /mk\('p','fine on',SIGNIN_LINE\[view\]/.test(app)
+    && (html.match(/<style>/g) || []).length === 1 && !/\.signin|#signin|sign-in/i.test(html.slice(html.indexOf("<style>"), html.indexOf("</style>"))));
+}
 ok("wiring: the database's buckets and kinds are all handled", S.checks["cards.bucket"].every(b => M.deckOf(b)) && S.checks["cards.kind"].every(k => M.face({ kind: k }).title));
-ok("wiring: no em or en dashes in what Yitzy reads", !/[–—]/.test(html + app + mapJs + storeJs + flowJs + read("demo.js")));
+ok("wiring: no em or en dashes in what Yitzy reads", !/[–—]/.test(html + redirectHtml + app + mapJs + storeJs + flowJs + read("demo.js")));
 
 console.log(failed ? failed + " FAILED" : "all pass");
 process.exit(failed ? 1 : 0);

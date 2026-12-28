@@ -28,8 +28,8 @@ Auth, Sessions: leave time-box and inactivity timeout off (the default). Refresh
 
 ## 5. Check
 
-1. Open https://bitzyspider.com/hq/ on the phone, tap the button, pick yitzy305@gmail.com. You should land on a number: the count of cards in today's deck (0 until collectors run).
-2. Try another Google account from a private window. Google should refuse it (Testing mode). If the consent screen is ever published, the page itself signs strangers out and the database shows them nothing.
+1. Open https://bitzyspider.com/hq/ on the phone, tap Sign in with Google on the paper, pick yitzy305@gmail.com. You should come back to /hq/ and land on the ink field with today's cards on the table, with no second tap.
+2. Try another Google account from a private window. Google should refuse it (Testing mode). If the consent screen is ever published, the page itself signs strangers out (it says the page belongs to one person) and the database shows them nothing.
 
 ## Three layers, so one mistake is not a leak
 

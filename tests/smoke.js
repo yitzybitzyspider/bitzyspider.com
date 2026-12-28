@@ -102,4 +102,10 @@ var msgs = W._dbgTutMsgs().join(' ').toUpperCase();
   ok(msgs.indexOf(kw) !== -1, 'tutorial teaches ' + kw);
 });
 
+// HQ pages (issue #172): /hq/ is the ink page, the old deck is at /hq/classic/, the field prototype is gone
+var fs = require('fs'), path = require('path'), hqDir = path.join(__dirname, '..', 'hq');
+ok(fs.existsSync(path.join(hqDir, 'index.html')) && fs.readFileSync(path.join(hqDir, 'index.html'), 'utf8').indexOf('ink/app.js') !== -1, '/hq/ exists and is the ink page');
+ok(fs.existsSync(path.join(hqDir, 'classic', 'index.html')) && fs.readFileSync(path.join(hqDir, 'classic', 'index.html'), 'utf8').indexOf('deck-ui.js') !== -1, '/hq/classic/ exists and is the old deck');
+ok(!fs.existsSync(path.join(hqDir, 'field')), '/hq/field/ does not exist');
+
 console.log('SMOKE OK — ' + pass + ' checks passed');

@@ -4,7 +4,7 @@
 const fs = require("fs"), path = require("path");
 const F = require("./lib/fakedom.js");
 const A = require("../hq/agents.js");
-const root = path.join(__dirname, "..", "hq");
+const root = path.join(__dirname, "..", "hq", "classic");   // the old deck page lives at /hq/classic/ (issue #172)
 let failed = 0;
 const ok = (name, cond, extra) => { console.log((cond ? "pass " : "FAIL ") + name + (cond || extra === undefined ? "" : "  -> " + JSON.stringify(extra))); if (!cond) failed++; };
 const tick = () => new Promise(r => setImmediate(r));
@@ -170,7 +170,7 @@ const ACTIONS = () => [
   ok("ui: badge pulses when something runs and nothing is wrong", u.badge.dataset.level === "running");
 
   // ----- demo mode has sample agents of every kind -----
-  const w2 = { HQOffline: require("../hq/offline.js"), dispatchEvent() {} };
+  const w2 = { HQOffline: require("../hq/classic/offline.js"), dispatchEvent() {} };
   new Function("window", "location", "setInterval", "clearInterval", fs.readFileSync(path.join(root, "demo.js"), "utf8"))(w2, { hostname: "localhost", search: "?demo=1" }, () => 1, () => {});
   const demoRows = await w2.HQ_DEMO.api.agents();
   ok("demo: sample agents cover all four kinds and the main states", A.KINDS.every(k => demoRows.some(r => r.kind === k.key)) && ["ok", "late", "failed", "hung", "off"].every(st => demoRows.some(r => r.state === st)), demoRows.map(r => r.kind + ":" + r.state));
@@ -179,7 +179,7 @@ const ACTIONS = () => [
   await w2.HQ_DEMO.api.swipe(3, "right", null, [], null);
   const pend = await w2.HQ_DEMO.api.pendingActions();
   ok("demo: approving a card with an action leaves it pending", pend.length === 1 && pend[0].type === "email_reply" && pend[0].status === "pending");
-  const w3 = { HQOffline: require("../hq/offline.js") };
+  const w3 = { HQOffline: require("../hq/classic/offline.js") };
   new Function("window", "location", "setInterval", "clearInterval", fs.readFileSync(path.join(root, "demo.js"), "utf8"))(w3, { hostname: "localhost", search: "?demo=1&nolive=1" }, () => 1, () => {});
   let off = null; w3.HQ_DEMO.api.live(() => {}, on => { off = on; });
   ok("demo: nolive=1 reports no live connection", off === false);

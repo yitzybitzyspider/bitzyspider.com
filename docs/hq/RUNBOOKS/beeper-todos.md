@@ -12,7 +12,7 @@ What it is: every 30 minutes, new chat messages that ask for something become to
 | Where each chat was left | `<data folder>/beeper-todos/state.json` (positions and message ids; never message text) |
 | Token | `BEEPER_ACCESS_TOKEN` in the checkout's `.env`, shared with the dump, plus `BEEPER_ALLOW_WRITE_TOKEN=1` (D-050) |
 | Model key | `ANTHROPIC_API_KEY` in the checkout's `.env` |
-| Logs | `~/Library/Logs/hq/beeper-todos.out.log`, `beeper-todos.err.log`; HQ agent `beeper-todos` on the Agents view |
+| Logs | `~/Library/Logs/hq/beeper-todos.out.log`, `beeper-todos.err.log`; HQ agent `beeper-todos` on the Agents view (/hq/classic/) |
 
 ## First setup on a machine
 
