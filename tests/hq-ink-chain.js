@@ -282,7 +282,7 @@ await guard("chain 03: load shows 5 figures in the right states and 6 cards in t
     figs === "applier=idle/stretch, cmg=stuck/caller, gmail=work/lift, planner=idle/sleep/asleep, warden=watch/watchB"
     && ["applier", "cmg", "gmail", "planner", "warden"].map(zoneOf).join() === "idle,stuck,work,idle,watch"
     && P.decks() === "startup:1,2 | hackathon:3 | community:4 | inputs:5,6" && P.waiting() === 6 && P.openCard === null
-    && faces === "1:Send a Letter, 2:Gather Stone, 3:Reinforce the Gate, 4:Secure Supplies, 5:Scout the Wilds, 6:Train the Militia"
+    && faces === "1:Send a Letter, 2:Gather Stone, 3:The Watch Reports, 4:Secure Supplies, 5:Scout the Wilds, 6:Train the Militia"
     && P.allCards().find(x => x.id === 4).batch === true && c.filter(x => x.rpc).length === 1,
     { figs, zones: ["applier", "cmg", "gmail", "planner", "warden"].map(zoneOf), decks: P.decks(), faces });
 });

@@ -236,3 +236,7 @@ F-065 Served by `python3 -m http.server`, headless Chrome got `ERR_SOCKET_NOT_CO
 F-066 Two headless screenshots of the same build of the field (`?demo=1&still`) differ by about four thousand pixels, because the figures keep moving even with `still`. A pixel diff of the field cannot prove "nothing changed". The table and an open card are still: the new `/hq/` and the old `/hq/ink/` matched there pixel for pixel. Rule: prove an unchanged look on the views that do not move, and judge the field against its own run-to-run noise (main against main, new against main).
 
 F-067 The manifest locks the installed app to `orientation: portrait`, which suited the old swipe deck, but the ink page is a 1600 by 900 landscape stage scaled to fit. On an Android phone the installed app will open the field small and upright; iOS ignores the setting. #172 did not settle it, so it is unchanged and flagged for Yitzy's phone check. Rule: when a page replaces another under the same manifest, read every manifest field against the new page, not only the ones the issue names.
+
+## 2026-12-28 13:52  (author: Claude Code on Opus 5.6, side session with Yitzy, refs: D-101)
+
+F-068 An element with a CSS `filter` is its own layer, so `mix-blend-mode: multiply` on a picture inside it blends with nothing and the picture shows its paper as a pale square. The health symbols did this inside a filtered heading. Rule: keep blended pictures outside filtered elements, and give every scene a paper background of its own so there is something to blend with before its picture arrives.

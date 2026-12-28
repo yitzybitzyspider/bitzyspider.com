@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="HQ">
 <style>
+@font-face{font-family:"Yuji Boku";font-display:swap;src:url(ink/assets/fonts/YujiBoku-latin.woff2) format("woff2");unicode-range:U+0020-002F,U+003A-00FF,U+2000-206F} /* no figures: its 1 and 7, 4 and 6 are too alike */
 :root{
   --ink:40,34,28;
   --serif:"Iowan Old Style","Hoefler Text","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
@@ -36,7 +37,8 @@ button{font:inherit;color:inherit}
 #field .cam.in{transform:scale(2.6)}
 #field .cam.snap{transition:none}
 #field .par{position:absolute;inset:0;will-change:transform}
-#field .par>img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+#life{position:absolute;inset:0}
+#life>img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 #figs,#mist{position:absolute;left:0;top:0;width:1600px;height:900px;pointer-events:none}
 #figs{filter:blur(.3px)}
 #stacks{position:absolute;left:0;top:640px;width:560px;height:260px;pointer-events:none}
@@ -49,6 +51,46 @@ button{font:inherit;color:inherit}
 }
 .tag small{display:block;font-size:12.5px;font-style:italic;letter-spacing:.01em;color:rgba(var(--ink),.58);margin-top:1px}
 .tag.on{opacity:1;transform:translate(-50%,-100%)}
+
+/* ---------- the living pieces (D-101) ---------- */
+.trees,.world>img.bg{position:absolute;inset:0;width:1600px;height:900px;pointer-events:none;display:block}
+.bird,.animal{position:absolute;left:0;top:0;width:60px;height:60px;transform-origin:0 0;background-repeat:no-repeat;mix-blend-mode:multiply;pointer-events:none}
+.bird{background-size:1400% 100%;will-change:transform,opacity}
+.animal{opacity:0;transition:opacity .25s steps(3,end)}.animal.on{opacity:1}
+.brush,.tag,.back,.word,#person .plate span,#person .role,.dname,.fine{font-family:"Yuji Boku",var(--serif)}
+.ink{mix-blend-mode:multiply;filter:url(#brush)}
+.word{background:none;border:0;padding:6px 4px;cursor:pointer;font-size:20px;color:rgba(var(--ink),.64);transition:color .4s;outline:none}
+.word:hover,.word:focus-visible{color:rgba(var(--ink),.95)}
+#places{position:absolute;left:0;right:0;top:12px;display:flex;justify-content:center;gap:48px;pointer-events:none}#places .word{pointer-events:auto}
+#hold{position:absolute;right:26px;top:14px;z-index:32;font-size:16px;display:none}
+#stage:has(#field.on) #hold,#stage:has(#cal.on) #hold,#stage:has(#body.on) #hold{display:block}
+
+/* ---------- the calendar and his health: private pages (D-101) ---------- */
+.world{position:absolute;inset:0;background:url(ink/assets/paper.webp) center/cover;transform-origin:0 0;will-change:transform}
+#cal .world{transition:transform 1.8s cubic-bezier(.32,.08,.18,1)}
+canvas.mist{position:absolute;inset:0;width:1600px;height:900px;pointer-events:none}
+#scroll{position:absolute;left:356px;top:330px;width:134px;height:425px;padding:14px 0 18px 13px;border:0;background:none;text-align:left;cursor:pointer;outline:none;
+  display:flex;flex-direction:column;justify-content:space-evenly;transform-origin:66px -105px;font-family:"Yuji Boku",var(--serif)}
+#scroll span{font-size:16.5px;line-height:1.2;color:rgba(var(--ink),.78);transition:color .5s}#scroll:hover span,#scroll:focus-visible span{color:rgb(var(--ink))}
+.capt{position:absolute;white-space:nowrap;font-family:"Yuji Boku",var(--serif);font-size:16.5px;color:rgba(var(--ink),.76)}
+.capt.left{transform:translateX(-100%)}
+#dayveil{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 1.2s ease;background:url(ink/assets/paper.webp) center/cover;
+  -webkit-mask-image:linear-gradient(90deg,transparent 30%,#000 44%);mask-image:linear-gradient(90deg,transparent 30%,#000 44%)}
+#day{position:absolute;left:660px;top:110px;width:800px;max-height:700px;overflow-y:auto;opacity:0;pointer-events:none;transition:opacity 1s ease;color:rgba(var(--ink),.82)}
+#day h2{font:400 34px "Yuji Boku",var(--serif);letter-spacing:.05em;margin:0 0 24px}
+#day div{display:flex;gap:24px;margin:0 0 15px;font-size:20px;line-height:1.35}#day div b{font-weight:400;width:200px;flex:none;text-align:right;color:rgba(var(--ink),.64)}
+#day div i{display:block;font-size:16px;color:rgba(var(--ink),.64)}#day p{margin:12px 0 0;font-size:16px;font-style:italic;color:rgba(var(--ink),.66)}
+#cal.day #day{opacity:1;pointer-events:auto;transition-delay:1s}#cal.day #dayveil{opacity:.86;transition-delay:.4s}#cal.day #scroll{pointer-events:none}
+#health{position:absolute;left:110px;top:92px;width:410px;color:rgba(var(--ink),.8)}
+#health h2{font:400 30px "Yuji Boku",var(--serif);letter-spacing:.05em;margin:0 0 14px;position:relative}#health h2:not(:first-child){margin-top:36px}
+#health h2 img{position:absolute;left:-76px;top:-14px;width:64px;mix-blend-mode:multiply}
+#health .row{display:flex;justify-content:space-between;align-items:baseline;font-family:"Yuji Boku",var(--serif);font-size:19px;margin:0 0 10px;position:relative}
+#health .row img{position:absolute;left:-66px;top:-14px;width:50px;mix-blend-mode:multiply}
+#health .row b{font-weight:400;font-size:23px;margin-right:9px}#health .row small{font-size:15px;color:rgba(var(--ink),.72);display:inline-block;min-width:84px}
+#health .cap{margin:14px 0 6px;font-family:"Yuji Boku",var(--serif);font-size:15.5px;color:rgba(var(--ink),.66)}
+#health .bar{display:flex;align-items:center;height:21px;font-size:15px;color:rgba(var(--ink),.74)}#health .bar span{width:26px;font-family:"Yuji Boku",var(--serif)}
+#health .bar img{height:11px;width:0;margin-right:9px;mix-blend-mode:multiply;transition:width 1.4s cubic-bezier(.2,.7,.2,1)}
+#body .corner,#cal .corner{position:absolute;right:26px;bottom:22px;width:58px;opacity:.9;pointer-events:none}
 
 /* ---------- the veil of mist between places ---------- */
 #veil{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .95s ease-in-out;
@@ -149,8 +191,8 @@ a.act{text-decoration:none;display:inline-block}
 #state{position:absolute;inset:0;z-index:45;display:none;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:#ece2cc url(ink/assets/paper.webp) center/cover;font-style:italic;font-size:22px;color:rgba(var(--ink),.6)}
 #state.on{display:flex}#state p{margin:0;max-width:900px;text-align:center}
 .fine{position:absolute;bottom:14px;z-index:30;font-style:italic;font-size:13.5px;color:rgba(var(--ink),.5);opacity:0;transition:opacity .6s;pointer-events:none}
-.fine.on{opacity:1}#stale{left:0;right:0;text-align:center}#demo{right:28px;top:18px;bottom:auto}
-#stage:has(#table.on) #demo{top:200px;right:34px;writing-mode:vertical-rl}
+.fine.on{opacity:1}#stale{left:0;right:0;text-align:center}#demo{right:28px;top:46px;bottom:auto}
+#stage:has(#table.on) #demo{top:46px;right:34px;writing-mode:vertical-rl}
 #stage:has(#table.open) #demo{opacity:0}
 
 /* ---------- one person ---------- */
@@ -206,16 +248,22 @@ a.act{text-decoration:none;display:inline-block}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="brush" x="-4%" y="-25%" width="108%" height="150%" color-interpolation-filters="sRGB">
+  <feTurbulence type="fractalNoise" baseFrequency="0.011 0.02" numOctaves="1" seed="4" result="flow"/><feDisplacementMap in="SourceGraphic" in2="flow" scale="3" xChannelSelector="R" yChannelSelector="G" result="moved"/>
+  <feGaussianBlur in="moved" stdDeviation="0.45" result="soft"/><feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="1" seed="9" result="grain"/>
+  <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.7 0" result="grainA"/><feComposite in="soft" in2="grainA" operator="in"/>
+</filter></svg>
 <div id="stage">
 
   <section id="field" class="view on" aria-label="The field">
     <div class="cam"><div class="par">
-      <img class="bg" src="ink/assets/field.webp" alt="">
+      <div id="life"><img class="bg" src="ink/assets/field.webp" alt=""></div>
       <canvas id="stacks"></canvas>
       <canvas id="figs"></canvas>
       <canvas id="mist"></canvas>
       <div id="hots"></div>
     </div></div>
+    <nav id="places" aria-label="Other places"><button class="word ink" data-go="cal">the calendar</button><button class="word ink" data-go="body">my health</button></nav>
   </section>
 
   <section id="table" class="view paper" aria-label="The table">
@@ -257,12 +305,28 @@ a.act{text-decoration:none;display:inline-block}
     <button class="seal"><img src="ink/assets/seal.webp" alt="Needs you"><small></small></button>
   </section>
 
+  <section id="cal" class="view paper" aria-label="The calendar">
+    <div class="world"><img class="bg" src="ink/assets/calendar.webp" alt=""><div id="road"></div><button id="scroll" class="ink" aria-label="Open the day"></button></div>
+    <canvas class="mist"></canvas>
+    <div id="dayveil"></div><div id="day"></div>
+    <img class="corner" src="ink/assets/seal.webp" alt="">
+    <button class="back" data-back><svg viewBox="0 0 30 12"><path d="M29 6.4 C21 5.2 12 7 1.5 6 M7 1.2 C5 3.4 3.4 4.8 1.5 6 C3.6 7.4 5.2 9 6.6 11"/></svg><span>the field</span></button>
+  </section>
+
+  <section id="body" class="view paper" aria-label="My health">
+    <div class="world"><img class="bg" alt=""><div id="health"></div></div>
+    <canvas class="mist"></canvas>
+    <img class="corner" src="ink/assets/seal.webp" alt="">
+    <button class="back" data-back><svg viewBox="0 0 30 12"><path d="M29 6.4 C21 5.2 12 7 1.5 6 M7 1.2 C5 3.4 3.4 4.8 1.5 6 C3.6 7.4 5.2 9 6.6 11"/></svg><span>the field</span></button>
+  </section>
+
   <section id="motions" class="view paper" aria-label="Every motion">
     <button class="back" data-back><svg viewBox="0 0 30 12"><path d="M29 6.4 C21 5.2 12 7 1.5 6 M7 1.2 C5 3.4 3.4 4.8 1.5 6 C3.6 7.4 5.2 9 6.6 11"/></svg><span>the field</span></button>
     <canvas id="mfig"></canvas>
     <div id="mcaps"></div>
   </section>
 
+  <button id="hold" class="word ink">hold still</button>
   <div id="state" role="status" aria-live="polite"></div>
   <p class="fine" id="stale">Could not reach HQ just now. Showing the last good read.</p>
   <p class="fine" id="demo">Sample agents and cards. Sign in on /hq/ to see your own.</p>
@@ -280,6 +344,8 @@ a.act{text-decoration:none;display:inline-block}
 <script src="ink/store.js"></script>
 <script src="ink/flow.js"></script>
 <script src="ink/demo.js"></script>
+<script src="ink/pages.js"></script>
+<script src="ink/living.js"></script>
 <script src="ink/app.js"></script>
 </body>
 </html>
