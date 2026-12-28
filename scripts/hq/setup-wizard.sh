@@ -185,7 +185,7 @@ finish() {
 # straight from hidden input into GitHub Actions secrets on the private agents repo.
 # ══════════════════════════════════════════════════════════════════════════
 
-TOTAL_STAGES=8
+TOTAL_STAGES=10
 REF="rdtvwvylmkxpdbbnsmuu"
 SUPA_URL="https://${REF}.supabase.co"
 AGENTS_REPO="yitzybitzyspider/bitzy-hq-agents"
@@ -338,5 +338,52 @@ else
   warn "The reviser workflow is not on the default branch yet (its PR is still open)."
 fi
 unset GH_REPO
+
+stage "Anthropic API key for the agents on this Mac"
+say "Message to-dos (#148) and Gmail triage run on this Mac and read the key from the agents repo's .env."
+say "It is gitignored and lives only on this machine."
+if [[ -d "$AGENTS_DIR" ]]; then
+  ENV_FILE="$AGENTS_DIR/.env"
+  if _existing ANTHROPIC_API_KEY >/dev/null; then
+    say "A key is already in ${ENV_FILE}. Press Enter to keep it, or paste a new one."
+  else
+    open_url "https://console.anthropic.com/settings/keys"
+    step "Create a key named bitzy-hq-agents-mac so its spend shows on its own line. Copy it; it is shown once."
+  fi
+  ask_secret ANTHROPIC_API_KEY "Paste the Anthropic API key (input hidden):"
+  if [[ -n "${ANTHROPIC_API_KEY}" ]]; then
+    write_env ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"
+    chmod 600 "$ENV_FILE"
+  else
+    SKIPPED+=("ANTHROPIC_API_KEY in ${AGENTS_DIR}/.env (message to-dos and Gmail triage fail without it)")
+    warn "Nothing pasted; skipped."
+  fi
+  unset ANTHROPIC_API_KEY
+else
+  SKIPPED+=("Clone ${AGENTS_REPO} to ${AGENTS_DIR}, then rerun for the Anthropic key")
+fi
+pause
+
+stage "Beeper login on this Mac"
+say "Message to-dos and the chat dump read Beeper Desktop with one token, refused since 2026-12-09."
+say "Beeper opens its own approval page. Approve it there; the token goes straight into the agents .env."
+step "Beeper Desktop must be open and signed in."
+if [[ -x "$AGENTS_DIR/.venv/bin/python" ]]; then
+  if confirm "Start the Beeper login now?"; then
+    if (cd "$AGENTS_DIR" && .venv/bin/python -m collectors.beeper_dump login --allow-write-token); then
+      ENV_FILE="$AGENTS_DIR/.env"
+      _existing BEEPER_ALLOW_WRITE_TOKEN >/dev/null || write_env BEEPER_ALLOW_WRITE_TOKEN 1
+      say "Logged in. Next: one message to-dos run by hand (runbook beeper-todos.md), then load its schedule."
+    else
+      SKIPPED+=("Beeper login did not finish: cd ${AGENTS_DIR} && .venv/bin/python -m collectors.beeper_dump login --allow-write-token")
+      warn "The login did not finish. Is Beeper Desktop open?"
+    fi
+  else
+    SKIPPED+=("Beeper login: cd ${AGENTS_DIR} && .venv/bin/python -m collectors.beeper_dump login --allow-write-token")
+  fi
+else
+  SKIPPED+=("Set up the agents venv in ${AGENTS_DIR}, then rerun for the Beeper login")
+fi
+pause
 
 finish
