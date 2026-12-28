@@ -1,5 +1,5 @@
 // HQ ink view: every database call the page makes, and nothing else. The client is passed in, so a test can
-// hand it a fake. Reads: today_deck, agent_status, runs. Writes: hq_swipe and hq_revise only (D-078, issue #140).
+// hand it a fake. Reads: today_deck, agent_status, runs, hq_pages. Writes: hq_swipe and hq_revise only (D-078, issue #140).
 (function (root) {
   "use strict";
   var node = typeof module !== "undefined" && module.exports;
@@ -20,6 +20,8 @@
       runs: async function (name) {
         return must(await sb.from("runs").select("started_at,finished_at,error,cards_upserted").eq("source", name).order("started_at", { ascending: false }).limit(5)).data || [];
       },
+      // One private page (D-101): calendar, health or health-picture. null when nothing has been brought over yet.
+      page: async function (name) { return (must(await sb.from("hq_pages").select("data,updated_at").eq("name", name).limit(1)).data || [])[0] || null; },
       // Approve. A batch card has no approve here: its rows are chosen on the swipe deck (D-077 (8)).
       approve: async function (card) {
         if (isBatch(card)) throw fail("Choose rows on the deck", "BATCH");

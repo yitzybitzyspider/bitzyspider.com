@@ -64,6 +64,16 @@
       deck: async function () { return cards.slice(); },
       agents: async function () { return agents.slice(); },
       runs: async function (name) { return runs(name); },
+      page: async function (name) {
+        var at = function (days, hh, mm) { var t = new Date(now); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + days, hh, mm || 0).toISOString(); };
+        var iso = function (n) { var t = new Date(now), q = new Date(t.getFullYear(), t.getMonth(), t.getDate() - n), p = function (x) { return (x < 10 ? "0" : "") + x; }; return q.getFullYear() + "-" + p(q.getMonth() + 1) + "-" + p(q.getDate()); };
+        var E = function (title, a, b, x) { return Object.assign({ title: title, start: a, end: b, all_day: false, kind: "event", urgent: false }, x || {}); };
+        if (name === "calendar") return { updated_at: m(-10), data: { problems: [], entries: [E("Case practice", at(0, 8), at(0, 9)), E("Lunch", at(0, 12), at(0, 13)), E("A call", at(0, 15, 30), at(0, 16)), E("Dinner", at(0, 19), at(0, 21), { location: "At home" }),
+          E("Flight west", at(4, 9), at(4, 14), { urgent: true }), E("Interview", at(6, 10), at(6, 11), { urgent: true }), E("Second interview", at(8, 9), at(8, 10), { urgent: true })] } };
+        if (name === "health") return { updated_at: m(-60), data: { night: iso(0), vitals: [{ field: "sleep_minutes", date: iso(0), value: 432, mark: "level" }, { field: "readiness", date: iso(0), value: 82, mark: "up" }, { field: "hrv_ms", date: iso(0), value: 48, mark: "down" }, { field: "steps", date: iso(1), value: 9400, mark: "up" }],
+          steps: [7200, 5100, 8800, null, 6400, 10200, 9400].map(function (v, i) { return { date: iso(7 - i), value: v }; }), sleep: [410, 455, 398, 470, null, 445, 432].map(function (v, i) { return { date: iso(6 - i), value: v }; }) } };
+        return null;
+      },
       approve: async function (card) { await wait(); if (card && card.batch) { var e = new Error("Choose rows on the deck"); e.code = "BATCH"; throw e; } take(card); },
       aside: async function (card) { await wait(); take(card); },
       revise: async function (card, note) { await wait(); if (!String(note || "").trim()) { var e = new Error("Write a note first"); e.code = "EMPTY_NOTE"; throw e; } take(card); }

@@ -81,7 +81,7 @@ function env(o) {
   ok("worker_shell_lists_only_existing_files: every shell entry is a file in hq/ (or the page itself)",
     shell.length > 0 && shell.every(f => f === "./" || (fs.existsSync(path.join(hqDir, f)) && fs.statSync(path.join(hqDir, f)).isFile())), shell.filter(f => f !== "./" && !fs.existsSync(path.join(hqDir, f))));
   ok("worker_shell_lists_only_existing_files: the shell is the ink page: its scripts and the pictures its markup names, nothing of the old deck",
-    shell.includes("./") && pageScripts.every(f => shell.includes(f)) && pagePictures.length === 9 && pagePictures.every(f => shell.includes(f))
+    shell.includes("./") && pageScripts.every(f => shell.includes(f)) && pagePictures.length === 10 && pagePictures.every(f => shell.includes(f))
     && !shell.some(f => /^(deck|deck-ui|agents-ui|md|push|offline|demo)\.js$|classic\/|field\//.test(f)) && shell.length === new Set(shell).size,
     { missing: pageScripts.concat(pagePictures).filter(f => !shell.includes(f)), pictures: pagePictures.length });
 
@@ -92,7 +92,7 @@ function env(o) {
       return { addAll: async list => { list.forEach(u => m.set(new URL(u, "https://bitzyspider.com/hq/sw.js").pathname, "body of " + u)); }, put: async (k, v) => { m.set(k, v); } }; },
     keys: async () => [...store.keys()],
     delete: async n => store.delete(n),
-    match: async k => { for (const n of ["hq-shell-v4"]) if (store.has(n) && store.get(n).has(k)) return store.get(n).get(k); return undefined; }
+    match: async k => { for (const n of ["hq-shell-v5"]) if (store.has(n) && store.get(n).has(k)) return store.get(n).get(k); return undefined; }
   };
   const h2 = {}, self2 = { addEventListener: (n, f) => { h2[n] = f; }, location: { origin: "https://bitzyspider.com" }, skipWaiting: async () => {},
     clients: { claim: async () => {} }, registration: {} };
@@ -101,7 +101,7 @@ function env(o) {
   await fire2("install", {}); await fire2("activate", {});
   const cacheName = (src.match(/var CACHE = "([^"]+)"/) || [])[1];
   ok("new_cache_name_drops_old_shell: a new cache name; activate deletes the old shell and leaves other caches alone",
-    cacheName === "hq-shell-v4" && [...store.keys()].sort().join() === "hq-shell-v4,other-app" && store.get("hq-shell-v4").has("/hq/") && store.get("hq-shell-v4").has("/hq/ink/app.js"), [...store.keys()]);
+    cacheName === "hq-shell-v5" && [...store.keys()].sort().join() === "hq-shell-v5,other-app" && store.get("hq-shell-v5").has("/hq/") && store.get("hq-shell-v5").has("/hq/ink/app.js"), [...store.keys()]);
 
   // ----- offline: /hq/ with no network gets the ink page from the shell, never a browser error page -----
   const offlineNav = async (pathname, mode) => { let r; h2.fetch({ request: { method: "GET", url: "https://bitzyspider.com" + pathname, mode }, respondWith: p => { r = p; } }); return r; };

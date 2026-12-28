@@ -54,7 +54,7 @@ function fit(){
   sizeCanvases();
 }
 function sized(cv,w,h,q){const r=Math.min(3,Math.max(1,SCALE*(devicePixelRatio||1)))*q;cv.width=Math.round(w*r);cv.height=Math.round(h*r);cv._r=r}
-function sizeCanvases(){sized($('#figs'),1600,900,1);sized($('#mist'),1600,900,.35);sized($('#pfig'),380,340,1);sized($('#stacks'),560,260,1);sized($('#mfig'),1600,900,1);drawStacks()}
+function sizeCanvases(){sized($('#figs'),1600,900,1);sized($('#pfig'),380,340,1);sized($('#stacks'),560,260,1);sized($('#mfig'),1600,900,1);drawStacks()}
 
 /* paper tooth laid over everything */
 (function grain(){const cv=$('#grain'),c=cv.getContext('2d'),im=c.createImageData(800,450),R=rnd(11);
@@ -361,25 +361,62 @@ function drawField(t){
   drawPuffs(c,FW,t);
 }
 
-/* ===================== mist ===================== */
-const MIST=(()=>{
-  const sp=document.createElement('canvas');sp.width=sp.height=128;const s=sp.getContext('2d');
-  const g=s.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(233,227,214,1)');g.addColorStop(.35,'rgba(233,227,214,.62)');g.addColorStop(.7,'rgba(233,227,214,.17)');g.addColorStop(1,'rgba(233,227,214,0)');
-  s.fillStyle=g;s.fillRect(0,0,128,128);
-  const R=rnd(5),B=[];
-  const band=(n,y0,y1,r0,r1,a0,a1,x0)=>{for(let i=0;i<n;i++)B.push({x:x0+R()*(1900-x0)-150,y:lerp(y0,y1,R()),r:lerp(r0,r1,R()),a:lerp(a0,a1,R()),v:lerp(5,13,R()),ph:R()*7,sq:lerp(.36,.56,R())})};
-  band(9,505,620,130,250,.18,.4,0);    // around the feet of the people
-  band(6,300,450,170,300,.1,.24,0);    // through the pines
-  band(7,650,860,220,340,.14,.3,500);  // the near emptiness
-  return {sp,B};
-})();
-function drawMist(t,dt){
-  const cv=$('#mist'),c=cv.getContext('2d'),r=cv._r;c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,1600,900);
-  for(const b of MIST.B){b.x+=b.v*dt;if(b.x-b.r>1650)b.x=-b.r-50;
-    c.globalAlpha=b.a*(.72+.28*Math.sin(t*.21+b.ph));const h=b.r*b.sq;
-    c.drawImage(MIST.sp,b.x-b.r,b.y-h+Math.sin(t*.13+b.ph)*8,b.r*2,h*2)}
-  c.globalAlpha=1;
+/* ===================== what is alive (living.js, D-101) ===================== */
+// The deer's head goes down and comes up through two in-between pictures; standing, an ear turns or the tail flicks.
+const DEER={ear:4,via:(a,b)=>b===1&&a!==1&&a!==6&&a!==7?[6,7]:a===1&&b!==1?[7,6]:[],flicks:[[[4,.24]],[[5,.16],[0,.12],[5,.16]]]};
+const band=(n,y0,y1,r0,r1,a0,a1)=>({n,y0,y1,r0,r1,a0,a1});
+const LIVING={
+  field:{far:true,ripple:[934,735,84],strike:2,   // the heron strikes: a ripple, and the birds nearby look up
+    // picture, cell, how many poses, feet x and y, size, its poses (how often, how long held, what follows), the wary pose, how often a gust makes it look up
+    beasts:[['deer',460,8,852,624,62,[{w:1,hold:[3,6]},{w:6,hold:[12,28]},{w:1,hold:[4,8]},{w:1,hold:[3,5]}],0,.25,DEER],
+      ['deer',460,8,928,612,64,[{w:5,hold:[14,30]},{w:1.2,hold:[6,12]},{w:2,hold:[4,9]},{w:1,hold:[3,5]}],0,.5,DEER],
+      ['heron',460,4,962,734,66,[{w:7,hold:[18,45]},{w:1.5,hold:[.45,.7],then:0},{w:1.2,hold:[2,3.5],then:0},{w:1.5,hold:[5,9]}],0,0],
+      ['fox',400,4,1338,600,48,[{w:5,hold:[18,40]},{w:2,hold:[5,10]},{w:1.2,hold:[4,7],then:0},{w:2,hold:[40,80]}],0,.35]],
+    spots:[[622,712,36,1],[658,720,38,-1],[694,724,36,1],[742,722,40,-1],[768,714,36,1],[806,726,38,-1],[1010,646,30,1],[1040,650,30,-1]],
+    wind:[['tree',200,150,260,300,5.5],['tree',0,235,108,185,3.2],['tree',112,255,95,165,3.2],['tree',455,270,130,150,3.6],['tree',582,338,62,68,2.2],['tree',1335,215,250,235,5],['tree',1265,148,140,110,2.4],['tree',1090,225,150,110,2],['tree',685,660,85,75,4.5]],
+    mist:{src:[560,20,300],bands:[band(8,520,640,150,270,.2,.42),band(6,300,450,170,300,.12,.26),band(7,680,880,220,340,.16,.34)]}},
+  cal:{spots:[[596,792,54,1],[628,804,58,-1],[716,796,54,1],[748,784,50,-1],[1086,284,36,1,20],[1128,284,36,-1,20],[1290,205,24,1,12]],
+    wind:[['bough',90,50,400,160,2.6],['bough',15,160,130,90,2.2],['bough',195,195,140,95,2.2],['bough',520,165,250,170,2.8],['hang',330,222,186,560,6],['tree',8,610,95,190,4.5],['tree',195,612,85,160,4.5],['tree',895,690,110,110,4],['tree',1080,500,80,70,3]],
+    mist:{src:[700,40,300],bands:[band(8,560,700,170,300,.18,.36),band(6,250,430,190,320,.14,.3),band(7,720,890,230,360,.2,.38)]}},
+  body:{wind:[['hang',1106,462,76,130,2.6]],mist:{src:[120,60,300],bands:[band(7,790,890,190,320,.2,.4),band(4,60,200,180,280,.06,.14)]}}
+};
+const LIFE={field:HQInkLiving.mount($('#life'),$('#life img.bg'),$('#mist'),LIVING.field)};
+let held=false;
+const alive=name=>{if(!LIFE[name]){const el=$('#'+name);LIFE[name]=HQInkLiving.mount($('.world',el),$('.world>img.bg',el),$('canvas.mist',el),LIVING[name])}return LIFE[name]};
+$('#hold').onclick=()=>{held=!held;$('#hold').textContent=held?'let it move':'hold still'};
+
+/* ===================== the calendar and his health (pages.js, D-101): read when opened, kept nowhere ===================== */
+const G=window.HQInkPages;let pageSeq=0;
+const ROADSPOT={s1:[640,742,1],s2:[800,590,1],s3:[964,486,1],g1:[1192,452,0],g2:[1340,300,0]};
+function clearPages(){pageSeq++;for(const s of ['#road','#scroll','#day','#health'])$(s).textContent='';$('#cal').classList.remove('day');$('#cal .world').style.transform='';$('#body .world>img.bg').removeAttribute('src')}
+function readPage(name,fn){const seq=pageSeq;S.api.page(name).then(p=>{if(seq===pageSeq)fn(p,'')}).catch(()=>{if(seq===pageSeq)fn(null,'This page could not be read just now.')})}
+function buildCal(){
+  clearPages();$('#scroll').append(mk('span',null,'reading'));
+  readPage('calendar',(p,err)=>{const v=G.calendar(p,Date.now()),sc=$('#scroll'),day=$('#day');if(err)v.notes=[err];
+    sc.textContent='';(err?['could not','be read']:v.scroll).forEach(t=>sc.append(mk('span',null,t)));
+    v.road.forEach(r=>{const at=ROADSPOT[r.at],c=mk('div','capt ink'+(at[2]?' left':''),r.text+(r.more?', and '+r.more+' more':''));c.style.cssText=`left:${at[0]}px;top:${at[1]}px`;$('#road').append(c)});
+    day.append(mk('h2',null,v.title));
+    v.day.forEach(e=>{const d=mk('div'),s=mk('span',null,e.title);if(e.sub)s.append(mk('i',null,e.sub));d.append(mk('b',null,e.time),s);day.append(d)});
+    if(!v.day.length&&!err&&p)day.append(mk('p',null,'Nothing is set for today.'));
+    if(v.road.length)day.append(mk('p',null,'Down the road: '+v.road.map(r=>r.text).join('; ')+'.'));
+    v.notes.forEach(t=>day.append(mk('p',null,t)))});
 }
+function openDay(on){$('#cal').classList.toggle('day',on);$('#cal .world').style.transform=on?'translate(-450.7px,-550.7px) scale(1.85)':'';$('#cal .back span').textContent=on?'the road':'the field';return on}
+$('#scroll').onclick=()=>openDay(true);
+const PICTURE=/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+\/=]+$/;
+function buildBody(){
+  clearPages();const box=$('#health');box.append(mk('p','cap','reading the record'));
+  readPage('health',(p,err)=>{const v=G.health(p,Date.now());box.textContent='';if(err||v.empty){box.append(mk('p','cap',err||v.empty));return}
+    const sym=n=>{const i=mk('img');i.src='ink/assets/living/'+n+'.webp';i.alt='';return i};
+    const part=(title,mark,rows,cap,week,reach)=>{const h=mk('h2');h.append(mk('span','ink',title),sym(mark));box.append(h);
+      rows.forEach(r=>{const d=mk('div','row'),n=mk('span');n.append(mk('b',null,r.value),mk('small',null,r.mark));d.append(mk('span',null,r.label),n);if(r.label==='Pulse variation')d.append(sym('heart'));box.append(d)});
+      box.append(mk('p','cap',cap));
+      week.forEach((w,i)=>{const d=mk('div','bar');d.append(mk('span',null,w.day));if(w.part!=null){const s=mk('img');s.src='ink/assets/stroke'+(i%3+1)+'.webp';s.alt='';d.append(s);const px=Math.max(8,Math.round(w.part*reach))+'px';if(reduced)s.style.width=px;else setTimeout(()=>{s.style.width=px},500+i*160)}d.append(mk('em',null,w.text));d.lastChild.style.fontStyle='normal';box.append(d)})};
+    part('Movement','foot',v.movement,'steps, seven days',v.steps,190);part('Rest and pulse','moon',v.rest,'sleep, seven nights',v.sleep,190);
+    if(v.note)box.append(mk('p','cap',v.note))});
+  readPage('health-picture',p=>{const src=p&&p.data&&p.data.src;if(typeof src==='string'&&PICTURE.test(src))$('#body .world>img.bg').src=src});
+}
+$$('#places .word').forEach(b=>b.onclick=()=>go({view:b.dataset.go,from:b.dataset.go==='cal'?[700,120]:[900,120]}));
 
 /* ===================== the cards lying on the table in the field: one stack per deck, one card thick per card ===================== */
 const deckImg=new Image(),sealImg=new Image();
@@ -612,7 +649,7 @@ function drawMotions(t){
 }
 
 /* ===================== moving between places ===================== */
-const VIEWS={field:$('#field'),table:$('#table'),person:$('#person'),motions:$('#motions')};
+const VIEWS={field:$('#field'),table:$('#table'),person:$('#person'),cal:$('#cal'),body:$('#body'),motions:$('#motions')};
 const cam=$('#field .cam');
 let hist=[{view:'field'}],busy=false,lastFrom=TABLE_AT;
 function origin(p){cam.style.transformOrigin=p[0]+'px '+p[1]+'px'}
@@ -625,6 +662,8 @@ async function swap(to){
   if(to.view==='table'){if(to.open)bringUp(to.open);buildTable();setBack('table')}
   if(to.view==='person'){buildPerson(to.id);setBack('person')}
   if(to.view==='motions')buildMotions();
+  if(to.view==='cal'){buildCal();setBack('cal');alive('cal').arrive()}
+  if(to.view==='body'){buildBody();setBack('body');alive('body').arrive()}
   if(to.view==='field'){refreshField();if(!reduced){cam.classList.add('snap','in');void cam.offsetWidth;cam.classList.remove('snap');requestAnimationFrame(()=>cam.classList.remove('in'))}}
   else{cam.classList.add('snap');cam.classList.remove('in');void cam.offsetWidth;cam.classList.remove('snap')}
   await wait(80);$('#veil').classList.remove('on');
@@ -638,6 +677,7 @@ async function go(to){
 }
 async function back(){
   if(busy)return;if(S.open){closeCard();return}
+  if(VIEWS.cal.classList.contains('on')&&$('#cal').classList.contains('day')){openDay(false);return}
   if(hist.length<2)return;busy=true;hist.pop();const to=hist[hist.length-1];
   if(to.view==='field')origin(lastFrom);
   await swap({...to});busy=false;
@@ -656,12 +696,22 @@ addEventListener('keydown',e=>{
 let mx=0,my=0,px=0,py=0,last=performance.now();
 addEventListener('mousemove',e=>{mx=(e.clientX/innerWidth-.5)*2;my=(e.clientY/innerHeight-.5)*2});
 const par=$('#field .par'),mistEl=$('#mist');
+let ptr=null,stirred=0;
+const VIEW=()=>['field','cal','body'].find(n=>VIEWS[n].classList.contains('on'));
+const inPainting=e=>{const r=stage.getBoundingClientRect();return [(e.clientX-r.left)/SCALE,(e.clientY-r.top)/SCALE]};
+stage.addEventListener('pointermove',e=>{ptr=inPainting(e);const n=VIEW();if(n&&!held&&!busy&&LIFE[n])LIFE[n].near(ptr)});
+stage.addEventListener('pointerleave',()=>{ptr=null});
+stage.addEventListener('pointerdown',e=>{const n=VIEW();if(!n||held||busy||e.target.closest('button,a,#day'))return;alive(n).startle(inPainting(e))});
 function frame(now){
-  const t=now/1000,dt=Math.min(.05,(now-last)/1000);last=now;
-  if(VIEWS.field.classList.contains('on')){
-    px+=(mx-px)*.04;py+=(my-py)*.04;
-    if(!reduced){par.style.transform=`translate(${(-px*7).toFixed(2)}px,${(-py*4).toFixed(2)}px) scale(1.022)`;mistEl.style.transform=`translate(${(-px*9).toFixed(2)}px,${(-py*3).toFixed(2)}px)`}
-    drawField(t);drawMist(t,dt);
+  const t=now/1000,dt=Math.min(.05,(now-last)/1000);last=now;const n=VIEW();
+  if(n){
+    // With reduced motion each painting is drawn once and then holds still.
+    const life=alive(n),step=held?0:reduced?(life.drawn?0:.09):dt;life.drawn=true;
+    if(!reduced&&!held){px+=(mx-px)*.04;py+=(my-py)*.04}
+    const shift=(k,j2)=>`translate(${(-px*k).toFixed(2)}px,${(-py*j2).toFixed(2)}px)`;
+    if(n==='field'){if(!reduced){par.style.transform=shift(7,4)+' scale(1.022)';mistEl.style.transform=shift(9,3)}if(!held||!stirred){drawField(t);stirred=1}}
+    life.step(held?life.t||t:t,step,held?null:ptr);if(!held)life.t=t;
+    if(n==='cal')$('#scroll').style.transform='rotate('+(-6*life.air.lean(life.time(),423,3.3,2.6,.06)/560).toFixed(5)+'rad)';
   }else if(VIEWS.person.classList.contains('on'))drawPerson(t);
   else if(VIEWS.motions.classList.contains('on')&&MF)drawMotions(t);
   requestAnimationFrame(frame);
@@ -680,6 +730,7 @@ function showState(text,again){
    "denied" words are the old page's, from beside hq/auth.js. */
 const SIGNIN_LINE={signin:'Personal HQ. Sign in to walk out to the field.',denied:'This page belongs to one person, and that account is not it. You have been signed out.'};
 function showSignIn(view,client){
+  clearPages();   // nothing private stays on the page once signed out
   const s=$('#state');s.textContent='';
   const b=mk('button','act s1','Sign in with Google');b.append(mk('i'));
   b.onclick=()=>window.HQInkStore.signIn(client,location).catch(e=>showState('Could not sign in: '+((e&&e.message)||e),true));
@@ -691,6 +742,7 @@ function deepLinks(){
   const q=new URLSearchParams(location.search),v=q.get('view');
   if(q.has('motions'))go({view:'motions'});
   else if(v==='table')go({view:'table',open:q.get('open')||undefined});
+  else if(v==='cal'||v==='body')go({view:v});
   else if(v==='person'&&agentOf(q.get('id')))go({view:'person',id:q.get('id')});
 }
 (function boot(){

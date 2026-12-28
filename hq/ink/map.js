@@ -11,7 +11,9 @@
     porter: ["porter", -24, 56, 800, 800], miner: ["miner", -24, 56, 800, 800], drummer: ["drummer", 70, 56, 474, 800], youth: ["youth", 150, 56, 430, 800],
     sentry: ["sentry", -24, 56, 800, 800], joiner: ["joiner", -24, 56, 800, 800], rigger: ["rigger", -24, 56, 800, 800], tiller: ["tiller", -24, 56, 800, 800],
     digger: ["digger", -24, 56, 800, 800], sawyer: ["sawyer", -24, 56, 800, 800], nightporter: ["nightporter", -24, 56, 800, 800], brewer: ["brewer", -24, 56, 800, 800],
-    almoner: ["almoner", -24, 56, 800, 800], ostler: ["ostler", -24, 56, 800, 800], tollman: ["tollman", -24, 56, 800, 800], diver: ["diver", -24, 56, 800, 800]
+    almoner: ["almoner", -24, 56, 800, 800], ostler: ["ostler", -24, 56, 800, 800], tollman: ["tollman", -24, 56, 800, 800], diver: ["diver", -24, 56, 800, 800],
+    knotkeeper: ["knotkeeper", -24, 56, 800, 800], almanac: ["almanac", -24, 56, 800, 800], physician: ["physician", -24, 56, 800, 800],
+    gleaner: ["gleaner", -24, 56, 800, 800], petitioner: ["petitioner", -24, 56, 800, 800]
   };
 
   // ---------- who each agent is (choice 14). Each persona keeps one work, one idle and one watch motion. ----------
@@ -27,7 +29,13 @@
     { name: "The Joiner",    portrait: "joiner",    agents: ["reviser"],                                                                work: "hold",   idle: "leanon",  watch: "watchC" },
     { name: "The Rigger",    portrait: "rigger",    agents: ["command"],                                                                work: "brace",  idle: "pace",    watch: "watchB" },
     { name: "The Sentry",    portrait: "sentry",    agents: ["warden"],                                                                 work: "saw",    idle: "sit",     watch: "watchB" },
-    { name: "The Almoner",   portrait: "almoner",   agents: ["warden-reasoning", "audit-daily"],                                        work: "write",  idle: "sip",     watch: "watchA" }
+    { name: "The Almoner",   portrait: "almoner",   agents: ["warden-reasoning", "audit-daily"],                                        work: "write",  idle: "sip",     watch: "watchA" },
+    // Added with the living field (D-101).
+    { name: "The Knot Keeper",     portrait: "knotkeeper", agents: ["beeper-todos"],          work: "read",   idle: "sit",     watch: "watchA" },
+    { name: "The Almanac Keeper",  portrait: "almanac",    agents: ["calendar"],              work: "write",  idle: "pace",    watch: "watchB" },
+    { name: "The Physician",       portrait: "physician",  agents: ["health"],                work: "crouch", idle: "sip",     watch: "watchC" },
+    { name: "The Gleaner",         portrait: "gleaner",    agents: ["scholarships"],          work: "lift",   idle: "leanon",  watch: "watchA" },
+    { name: "The Petition Writer", portrait: "petitioner", agents: ["scholarship-packets"],   work: "write",  idle: "stretch", watch: "watchB" }
   ];
   // Unknown agents take these in name order, so the same agent is the same person on every load.
   var POOL = [
@@ -103,7 +111,13 @@
 
   // ---------- card face (choice 12): first match wins ----------
   function face(row) {
-    var pa = row && row.proposed_action, t = pa && typeof pa === "object" ? pa.type : null, k = row && row.kind, s = row && row.source;
+    var pa = row && row.proposed_action, t = pa && typeof pa === "object" ? pa.type : null, k = row && row.kind, s = row && row.source, key = String((row && row.key) || "");
+    // The five faces of D-101 name one agent's card each, so they come before the general rules below.
+    if (key === "beeper:signin") return { title: "The Barred Gate", art: "gate" };
+    if (key.indexOf("scholarship-packet:") === 0) return { title: "Seal the Petition", art: "petition" };
+    if (key.indexOf("scholarship:") === 0) return { title: "Seek a Patron", art: "patron" };
+    if (s === "beeper-todos" && k === "todo" && !t) return { title: "Answer the Runner", art: "runner" };
+    if (s === "warden" && k === "alert" && !t) return { title: "The Watch Reports", art: "watch" };
     if (t === "email_reply" || t === "beeper_message") return { title: "Send a Letter", art: "0-0" };
     if (t === "contacts_update" || k === "batch") return { title: "Secure Supplies", art: "0-1" };
     if (t === "command") return { title: "Train the Militia", art: "0-2" };
@@ -264,14 +278,17 @@
   }
 
   // ---------- where everyone stands on the field (1600 x 900). Places are handed out by state. ----------
-  var SPOT = { hammer: [903, 574, -1], hold: [877, 574, -1], brace: [826, 576, 1], carry: [1050, 722, 1], pace: [520, 486, 1] };
+  // Places chosen for the river painting (D-101): resting under the left pines, watching from the far rise, working on the right bank.
+  var SPOT = { hammer: [1168, 566, -1], hold: [1142, 566, -1], brace: [1092, 568, 1], carry: [1200, 702, 1], pace: [440, 566, 1] };
   var ZONE = {
-    work: [[728, 574, 1], [772, 576, 1], [612, 616, 1], [664, 612, -1], [1004, 662, 1], [1092, 668, -1], [556, 652, 1], [1176, 640, -1], [940, 640, 1], [1240, 690, -1]],
-    idle: [[452, 474, 1], [492, 477, -1], [540, 479, 1], [592, 475, -1], [416, 482, 1], [632, 482, 1], [372, 488, -1]],
-    watch: [[1198, 455, -1], [1226, 454, -1], [1254, 455, -1], [1282, 454, -1], [1134, 458, -1], [1108, 457, -1], [1310, 456, -1]],
-    stuck: [[279, 533, 1], [212, 548, 1], [152, 562, 1]],
-    fallen: [[356, 537, -1], [424, 549, 1], [486, 560, -1]]
+    work: [[1040, 552, 1], [1250, 585, -1], [1060, 690, 1], [1150, 706, -1], [1290, 692, 1], [1380, 700, -1], [1440, 690, 1], [1230, 640, -1]],
+    idle: [[330, 500, 1], [372, 506, -1], [420, 498, 1], [468, 508, -1], [285, 512, 1], [240, 520, -1], [190, 530, 1], [150, 540, -1], [505, 548, 1], [395, 560, -1]],
+    watch: [[1200, 468, -1], [1232, 466, -1], [1264, 469, -1], [1296, 465, -1], [1160, 474, -1], [1128, 478, -1], [1328, 470, -1]],
+    stuck: [[330, 640, 1], [270, 652, 1], [215, 664, 1]],
+    fallen: [[420, 640, -1], [480, 652, 1], [535, 664, -1]]
   };
+  // Where the deer, the heron, the fox and the birds are. Nobody is sent to stand on them.
+  var BEASTS = [[852, 624], [928, 612], [962, 734], [1338, 600], [640, 716], [715, 722], [790, 720], [1025, 648]];
   // The table in the near corner, as the field's hotspot outlines it.
   var TABLE = [[0, 734], [170, 692], [516, 745], [516, 900], [0, 900]];
   function inTable(x, y) {
@@ -288,7 +305,7 @@
     Object.keys(ZONE).forEach(function (z) { reserved = reserved.concat(ZONE[z]); });
     Object.keys(SPOT).forEach(function (k) { reserved.push(SPOT[k]); });
     for (var y = 506; y <= 756; y += 25) for (var x = 590; x <= 1330; x += 37) {
-      if (inTable(x, y) || reserved.some(function (p) { return Math.hypot(p[0] - x, p[1] - y) < 30; })) continue;
+      if (inTable(x, y) || BEASTS.some(function (p) { return Math.abs(p[0] - x) < 52 && Math.abs(p[1] - y) < 34; }) || reserved.some(function (p) { return Math.hypot(p[0] - x, p[1] - y) < 30; })) continue;
       all.push([x, y, (x / 37 | 0) % 2 ? 1 : -1]);
     }
     return all;
@@ -311,7 +328,7 @@
     return out.sort(function (p, q) { return p.y - q.y; });
   }
 
-  var api = { PORTRAITS: PORTRAITS, PERSONAS: PERSONAS, POOL: POOL, KIND_WORDS: KIND_WORDS, DECKS: DECKS, SPOT: SPOT, ZONE: ZONE, TABLE: TABLE, FACE_MAX: FACE_MAX,
+  var api = { PORTRAITS: PORTRAITS, PERSONAS: PERSONAS, POOL: POOL, KIND_WORDS: KIND_WORDS, DECKS: DECKS, SPOT: SPOT, ZONE: ZONE, BEASTS: BEASTS, TABLE: TABLE, FACE_MAX: FACE_MAX,
     figure: figure, cast: cast, ownerOf: ownerOf, preparedBy: preparedBy, deckOf: deckOf, face: face, daysWaiting: daysWaiting, faceText: faceText, plain: plain,
     card: card, cards: cards, sheet: sheet, group: group, find: find, count: count, nextCard: nextCard, merge: merge, asideTime: asideTime,
     dots: dots, dotsNote: dotsNote, lines: lines, needsYou: needsYou, fieldStack: fieldStack, tableStack: tableStack, tableOrder: tableOrder, inTable: inTable, place: place };

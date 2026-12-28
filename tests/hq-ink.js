@@ -88,6 +88,11 @@ const FACE = [
   ["source haas-sync", { source: "haas-sync" }, "Translate Texts", "3-1"],
   ["source haas", { source: "haas" }, "Translate Texts", "3-1"],
   ["source applier", { source: "applier" }, "Repair the Wall", "2-0"],
+  ["Beeper sign-in", { kind: "todo", source: "beeper", key: "beeper:signin" }, "The Barred Gate", "gate"],
+  ["message to-do", { kind: "todo", source: "beeper-todos" }, "Answer the Runner", "runner"],
+  ["warden alert", { kind: "alert", source: "warden" }, "The Watch Reports", "watch"],
+  ["scholarship", { source: "scholarships", key: "scholarship:x" }, "Seek a Patron", "patron"],
+  ["scholarship packet", { key: "scholarship-packet:x" }, "Seal the Petition", "petition"],
   ["anything else", { kind: "approve", source: "jobs" }, "Study History", "3-0"]
 ];
 FACE.forEach(([label, r, title, art]) => { const f = M.face(Object.assign({ kind: "approve", source: "x" }, r)); ok("face: " + label + " is " + title, f.title === title && f.art === art, f); });
@@ -336,10 +341,10 @@ ok("scale: no agents and no cards: nothing to draw, the cleared line, nothing th
 
 // ---------------- the page and the database agree ----------------
 const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
-ok("index_is_ink_page: hq/index.html loads the ink scripts and none of the old deck's", scripts.length === 9 && ["ink/map.js", "ink/store.js", "ink/flow.js", "ink/app.js"].every(f => scripts.includes(f))
+ok("index_is_ink_page: hq/index.html loads the ink scripts and none of the old deck's", scripts.length === 11 && ["ink/map.js", "ink/store.js", "ink/flow.js", "ink/app.js"].every(f => scripts.includes(f))
   && !scripts.some(f => /(^|\/)(deck-ui|agents-ui|deck|md|push|offline)\.js$/.test(f)) && /<section id="field" class="view on"/.test(html) && /<div id="stage">/.test(html), scripts);
 ok("wiring: every script the page loads exists", scripts.every(f => fs.existsSync(path.join(repo, "hq", f))), scripts);
-ok("wiring: helpers load before the logic, the logic before the page", ["vendor/supabase-2.45.4.js", "config.js", "auth.js", "agents.js", "ink/map.js", "ink/store.js", "ink/flow.js", "ink/demo.js", "ink/app.js"].join() === scripts.join());
+ok("wiring: helpers load before the logic, the logic before the page", ["vendor/supabase-2.45.4.js", "config.js", "auth.js", "agents.js", "ink/map.js", "ink/store.js", "ink/flow.js", "ink/demo.js", "ink/pages.js", "ink/living.js", "ink/app.js"].join() === scripts.join());
 { const named = [...(html + app).matchAll(/(["'(])([\w./-]*assets\/[\w./-]+?\.webp)/g)].map(m => m[2]);
   ok("wiring: every asset the page names exists, at its path from /hq/", named.length >= 14 && named.every(f => f.startsWith("ink/assets/") && fs.existsSync(path.join(repo, "hq", f))), named.filter(f => !f.startsWith("ink/assets/") || !fs.existsSync(path.join(repo, "hq", f)))); }
 ok("wiring: assets named in code start with ink/assets/ (the page is /hq/ now)", !/'assets\//.test(app) && !/url\(assets\//.test(html));
@@ -355,7 +360,7 @@ calls.forEach(r => {
   ok("wiring: " + r.name + " may be run by the signed-in browser, not by anonymous", S.exec[r.name].has("authenticated") && !S.exec[r.name].has("anon"));
 });
 const froms = [...storeJs.matchAll(/sb\.from\("(\w+)"\)\.select\("([^"]*)"/g)].map(m => ({ t: m[1], cols: m[2] }));
-ok("wiring: the page reads today_deck, agent_status and runs", froms.map(f => f.t).sort().join() === "agent_status,runs,today_deck");
+ok("wiring: the page reads today_deck, agent_status, runs and hq_pages", froms.map(f => f.t).sort().join() === "agent_status,hq_pages,runs,today_deck");
 froms.forEach(f => { const known = S.tables[f.t] || (S.views.includes(f.t) ? [] : null), cols = f.cols === "*" ? [] : f.cols.split(",");
   ok("wiring: select from " + f.t + " uses columns that exist", !!known && cols.every(c => known.includes(c)), { cols, known }); });
 ok("wiring: the page writes nothing except through those functions", !/\.(insert|update|upsert|delete)\(/.test((storeJs + app).replace(/cardEls\.delete\(/g, "")));
@@ -373,6 +378,33 @@ ok("wiring: the page writes nothing except through those functions", !/\.(insert
 ok("wiring: the database's buckets and kinds are all handled", S.checks["cards.bucket"].every(b => M.deckOf(b)) && S.checks["cards.kind"].every(k => M.face({ kind: k }).title));
 ok("wiring: no em or en dashes in what Yitzy reads", !/[–—]/.test(html + redirectHtml + app + mapJs + storeJs + flowJs + read("demo.js")));
 
+// ---------- the private pages (D-101) ----------
+{
+  const G = require("../hq/ink/pages.js"), at = (d, h, mi) => new Date(2026, 11, 28 + d, h, mi || 0), n = at(0, 10).getTime();
+  const e = (title, a, b, x) => Object.assign({ title, start: a.toISOString(), end: b ? b.toISOString() : null, all_day: false, kind: "event", urgent: false }, x || {});
+  const page = (entries, x) => ({ updated_at: new Date(n).toISOString(), data: Object.assign({ entries, problems: [] }, x || {}) });
+  const v = G.calendar(page([e("Dinner", at(0, 19), at(0, 21)), e("Case prep", at(0, 8), at(0, 9, 30)), e("Yesterday", at(-1, 8), at(-1, 9)), e("Tomorrow small", at(1, 8), at(1, 9)),
+    e("Firm: Arrival (In Person)", at(10, 7), at(10, 8), { urgent: true }), e("Firm: Round", at(10, 8), at(10, 9), { urgent: true }), e("Flight west (AB 100)", at(6, 12), at(6, 19), { urgent: true })]), n);
+  ok("calendar: the scroll holds today only, in order, with short times", v.scroll.join("|") === "8 Case prep|7 Dinner", v.scroll);
+  ok("calendar: the title names the day", v.title === "Monday the 28th", v.title);
+  ok("calendar: the road holds the big days, one place each, nearest first", v.road.map(r => r.at + ":" + r.text + "+" + r.more).join("|") === "g1:Jan 3 Flight west+0|g2:Jan 7 Firm: Arrival+1", v.road);
+  const many = G.calendar(page([8, 9, 10, 11, 12, 13].map(h => e("E" + h, at(0, h), at(0, h, 30)))), n);
+  ok("calendar: six things show four and say how many more", many.scroll.length === 5 && many.scroll[4] === "and 2 more" && many.day.length === 6, many.scroll);
+  ok("calendar: an empty day, a missing page and an old page each say so", G.calendar(page([]), n).scroll[0] === "a clear day" && G.calendar(null, n).notes.length === 1
+    && /Last brought up to date on Saturday the 26th/.test(G.calendar({ updated_at: at(-2, 9).toISOString(), data: { entries: [] } }, n).notes.join()));
+  ok("calendar: a feed that did not load is passed on; more than five big days are counted", G.calendar(page([], { problems: ["Berkeley feed did not load."] }), n).notes[0] === "Berkeley feed did not load."
+    && /2 more big days/.test(G.calendar(page([1, 2, 3, 4, 5, 6, 7].map(d => e("Big", at(d, 9), null, { urgent: true }))), n).notes.join()));
+  ok("calendar: an all-day entry lands on its own date and a bad date is skipped", G.calendar(page([{ title: "Holiday", start: "2026-12-28", end: "2026-12-29", all_day: true, kind: "event" }, { title: "Bad", start: "nope" }]), n).day.map(d => d.time + d.title).join() === "all dayHoliday");
+  const hp = { updated_at: new Date(n).toISOString(), data: { night: "2026-12-28", vitals: [{ field: "sleep_minutes", value: 390, mark: "down" }, { field: "readiness", value: null, mark: null }, { field: "hrv_ms", value: 40, mark: "level" }, { field: "steps", value: 8000, date: "2026-12-27", mark: null }],
+    steps: [{ date: "2026-12-26", value: 8000 }, { date: "2026-12-27", value: null }], sleep: [{ date: "2026-12-28", value: 390 }] } }, hv = G.health(hp, n);
+  ok("health: figures are worded, a mark only when there is one, and a missing figure says so, never zero", hv.rest.map(r => r.value + "," + r.mark).join("|") === "6h 30m,below usual|no record,|40 ms,as usual" && hv.movement[0].value === "8,000" && hv.movement[0].mark === "" && hv.movement[0].label === "Steps, Sunday", hv);
+  ok("health: a missing day in the week has no stroke", hv.steps[1].part === null && hv.steps[1].text === "no record" && hv.steps[0].part === 1 && hv.steps[0].day === "S");
+  ok("health: no page yet says so", /has not been brought over/.test(G.health(null, n).empty));
+  const sbP = { from: t2 => ({ select: () => ({ eq: (c, nm) => ({ limit: async () => t2 === "hq_pages" && nm === "health" ? { data: [{ data: { a: 1 }, updated_at: "x" }] } : { data: [] } }) }) }) };
+  ok("pages: the store reads one page by name, null when there is none", (await ST.Store(sbP).page("health")).data.a === 1 && (await ST.Store(sbP).page("calendar")) === null);
+  ok("pages: signing out clears them, and the picture is only ever an image in the data itself", /function showSignIn\(view,client\)\{\s*clearPages\(\)/.test(app) && /PICTURE\.test\(src\)/.test(app));
+  ok("people: nobody is sent to stand on an animal", M.place(M.cast(Array.from({ length: 160 }, (_, i) => row("agent-" + String(i).padStart(3, "0"), { state: ["ok", "running", "late", "failed"][i % 4] })))).every(f => M.BEASTS.every(b => Math.abs(b[0] - f.x) >= 30 || Math.abs(b[1] - f.y) >= 20)));
+}
 console.log(failed ? failed + " FAILED" : "all pass");
 process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); console.log("crashed"); process.exit(1); });
