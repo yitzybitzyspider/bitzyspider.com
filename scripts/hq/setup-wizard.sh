@@ -395,7 +395,7 @@ if [[ -x "$AGENTS_DIR/.venv/bin/python" ]]; then
   step "Name: HQ health. Description: personal dashboard, one user. Contact email: yours. Website: https://bitzyspider.com"
   step "Privacy Policy: https://bitzyspider.com/privacy.html  Terms of Service: https://bitzyspider.com/terms.html"
   step "Redirect URI, exactly: http://localhost:8765/callback"
-  step "Scopes: at least daily, heartrate, personal. Tick the Oura API Agreement, create it, then copy the Client ID and the Client Secret."
+  step "Scopes: tick them all. Tick the Oura API Agreement, create it, then copy the Client ID and the Client Secret."
   ENV_FILE="$AGENTS_DIR/.env"
   ask_secret OURA_CLIENT_ID "Paste the Client ID (input hidden):"
   ask_secret OURA_CLIENT_SECRET "Paste the Client Secret (input hidden):"

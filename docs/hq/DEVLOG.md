@@ -467,3 +467,11 @@ What changed. The runbook `RUNBOOKS/health.md` and the wizard's Oura stage now s
 Verified. `scripts/hq/test.sh` (result in the pull request), `bash -n` on the wizard. The application form was filled and Create Application clicked; whether Oura accepted it is his to see, because the page that follows shows the client secret and the worker did not read it.
 
 Not verified. The sign-in, the localhost redirect, whether Oura wants `extapi:`-prefixed scope names, and the first pull.
+
+## 2026-12-28 16:30  Health feed: every scope at sign-in  (author: Claude Code on Opus 5.5, worker session, refs: #151, bitzy-hq-agents PR #24, D-093, F-051)
+
+What changed. bitzy-hq-agents: the Oura sign-in names no scope, so Oura asks for everything the application allows, and it goes to the authorize address the developer portal shows (D-093). Here: the runbook and the wizard say to tick every scope. Yitzy created the HQ health application; its secret was shown in a chat screenshot, so he is resetting it before use (F-051).
+
+Verified. `pytest tests/test_health.py` 18 passed and `pytest` 478 passed, 3 skipped on the agents branch; the login case now asserts no scope is sent. `scripts/hq/test.sh` here (result in the pull request).
+
+Not verified. Whether Oura's consent page accepts a blank scope from a portal application and grants all twelve, and the first sign-in and pull.
