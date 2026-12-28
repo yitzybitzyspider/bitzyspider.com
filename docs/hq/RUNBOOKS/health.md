@@ -27,7 +27,8 @@ Oura retired personal access tokens in December 2025 (its API docs say they "are
    - Name: `HQ health`
    - Contact email: yours. Website: `https://bitzyspider.com`. Privacy Policy: `https://bitzyspider.com/privacy.html`. Terms of Service: `https://bitzyspider.com/terms.html`
    - Redirect URI, exactly: `http://localhost:8765/callback`
-   - Scopes: at least `daily`, `heartrate`, `personal` (the feed asks only for these three at sign-in; ticking more on the app does no harm). Tick the Oura API Agreement.
+   - Scopes: tick them all. Copy the Client Secret straight into the wizard: if it ever lands in a chat or a screenshot, press Reset Secret on the application page first (F-051).
+   - The sign-in names no scope, so Oura's consent page asks for everything the application allows (D-093). Tick the Oura API Agreement.
 3. Paste the Client ID and Client Secret into the wizard (input hidden). They go into the agents repo's `.env` and nowhere else.
 4. Say yes to "Sign in to Oura now?". Oura's own consent page opens; approve it. The callback on this Mac catches the approval and saves the token pair. Then it pulls the last 14 days and prints the vitals.
 
