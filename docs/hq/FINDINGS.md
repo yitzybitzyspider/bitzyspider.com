@@ -131,3 +131,11 @@ F-035 The first chain test (PR #143) drove a copy of the page's flow, and the co
 ## 2026-11-29 14:10  (author: Claude Code on Opus 5.5, refs: #141, D-080)
 
 F-036 Breaking `flow.js` so the card is taken off the table before its exit is drawn first passed the chain test: the recorder logged that the leave hook ran, not what the table held when it ran. Recording the count at that moment caught it. Rule: a recording fake records the state each hook sees when it is called, not only that the call happened and in what order.
+
+## 2026-12-28 08:50  (author: Claude Code on Opus 5.5, refs: #147, D-082)
+
+F-037 On 2026-12-12 the Inputs deck showed a job posting and a survey that were due 2026-12-09 while about 18 live cards, new message and email to-dos among them, were hidden behind them. `hq_urgency` scores overdue highest, and `today_deck` keeps only `inputs_cap` (5) Inputs cards, so the cards that could no longer be acted on took every slot. Ranking by urgency alone is right in an uncapped list and wrong in a capped one. Rule: a capped list ranks by what can still be done; anything past its limit leaves the list before the cap is applied, not after.
+
+## 2026-12-28 08:50  (author: Claude Code on Opus 5.5, refs: #147)
+
+F-038 A test assertion written as `if public.hq_expire_past_due(t) <> 1 or (select status from public.cards ...) <> 'expired'` failed although the function had worked: the status subquery runs as part of the same statement, so it reads the rows as they were before the function's update. Rule: in a SQL suite, call the function that writes in its own statement, store its result, and check the rows in the next statement.
