@@ -143,3 +143,15 @@ F-038 The settled 7-day word window and the acceptance criterion disagreed on th
 ## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #150, D-084)
 
 F-039 The live Personal calendar holds three Bain interview rounds on Jan 7 with the identical title at 08:30, 09:10 and 09:50, plus an all-day "Bain Interview". The settled merge rule (same title, same day) would have folded the three rounds into one line. Rule: a duplicate test for calendar entries compares start times, not only titles and days.
+
+## 2026-12-28 08:50  (author: Claude Code on Opus 5.5, refs: #147, D-085)
+
+F-040 On 2026-12-12 the Inputs deck showed a job posting and a survey that were due 2026-12-09 while about 18 live cards, new message and email to-dos among them, were hidden behind them. `hq_urgency` scores overdue highest, and `today_deck` keeps only `inputs_cap` (5) Inputs cards, so the cards that could no longer be acted on took every slot. Ranking by urgency alone is right in an uncapped list and wrong in a capped one. Rule: a capped list ranks by what can still be done; anything past its limit leaves the list before the cap is applied, not after.
+
+## 2026-12-28 08:50  (author: Claude Code on Opus 5.5, refs: #147)
+
+F-041 A test assertion written as `if public.hq_expire_past_due(t) <> 1 or (select status from public.cards ...) <> 'expired'` failed although the function had worked: the status subquery runs as part of the same statement, so it reads the rows as they were before the function's update. Rule: in a SQL suite, call the function that writes in its own statement, store its result, and check the rows in the next statement.
+
+## 2026-12-28 09:00  (author: Claude Code on Opus 5.5, refs: #147, PR #153, D-087)
+
+F-042 The independent review found that `{"grace_hours": 1e10}` passed the setting check (a number, not negative) and then broke the deck: adding that many hours to a date overflows the interval, so `select * from today_deck` raised an error and /hq would have loaded empty. The setting was "checked", but only for type and sign. Rule: a setting the browser can edit is bounded on both sides so that no accepted value can make a read fail; and the test for "malformed" includes values that are well formed but too large.
