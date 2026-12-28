@@ -20,7 +20,7 @@
     { name: "beeper",            kind: "collector", title: "Beeper chat dump",         issue: 113 },
     { name: "haas",              kind: "collector", title: "Haas calendar and Canvas", issue: 80 },
     { name: "birthdays",         kind: "collector", title: "Birthdays",                issue: 81 },
-    { name: "beeper-replies",    kind: "collector", title: "Chats needing a reply",    issue: 85 },
+    { name: "beeper-todos",      kind: "collector", title: "Message to-dos",           issue: 148 },
     { name: "cmg",               kind: "collector", title: "CMG Bears scout",          issue: 88 },
     { name: "email",             kind: "collector", title: "Email triage",             issue: 89 },
     { name: "jobs",              kind: "collector", title: "Job pipeline",             issue: 90 },
