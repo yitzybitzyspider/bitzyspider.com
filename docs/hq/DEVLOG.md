@@ -509,3 +509,11 @@ What changed. bitzy-hq-agents: the `beeper_dump` test fixture stubs `load_env` a
 Verified. With the guard removed, the new test fails. `pytest` on the branch: 504 passed, 3 skipped. The restored vault files match the data folder byte for byte.
 
 Not verified. Whether iCloud carried the 10:19 test copies to the phone before the restore; the restored files are the newer ones either way.
+
+## 2026-12-28 15:40 UTC  HQ agents move to Claude Opus 5.6  (author: Claude Code on Fable 5.2, worker session, refs: bitzy-hq-agents#28, D-098, D-042)
+
+What changed. bitzy-hq-agents: `OPUS` in `collectors/gmail_triage/llm.py` and `MODEL` in `reviser/core.py` are now `claude-opus-5-6`. Six calls ride on those two constants: Gmail reply drafts, Beeper reply suggestions, the morning plan and the warden reasoning pass at medium effort, the command executor at high, and the reviser at medium. Every call already sent its effort level and still does. No call sets thinking, a thinking budget, a forced tool choice, sampling settings or fast mode, so nothing else in the requests had to change. A 200 that stops with `schema_enforcement_failed` is now discarded: the shared wrapper returns no text, the reviser raises its bad-answer error, and each caller takes the path it already has for a cut-off answer. The refusal fallback (`fallbacks: "default"`) is unchanged. Prices are the same, so the cost lines are untouched. Haiku stays on `claude-haiku-5-5`. The README names the new model.
+
+Verified. The six changed model assertions and three new tests failed against the old code (9 failures), then `pytest` on the branch: 508 passed, 3 skipped. CI ran the same suite green on the pull request.
+
+Not verified. No real call was made: the checkout's `.env` has no `ANTHROPIC_API_KEY`. Opus 5.6 needs 30-day data retention on the API account; under zero retention the API answers 400, which the reviser turns into a to-do and the other agents report as a failed run. The first live run of each agent is the real check. The task said these modules call the API with urllib; they use the `anthropic` SDK, and that was kept.
